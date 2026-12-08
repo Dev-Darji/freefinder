@@ -1,0 +1,158 @@
+:root {
+  /* Editorial Operations Palette — Light Theme (Warm Stone + Pine Emerald) */
+  --color-primary: 13 110 82; /* Deep Pine Emerald (#0D6E52) */
+  --color-primary-hover: 9 87 64; /* Rich Forest Hover (#095740) */
+  --color-primary-soft: 236 247 243; /* Soft Mint Tint (#ECF7F3) */
+  --color-primary-foreground: 255 255 255;
+
+  --color-success: 16 140 94;
+  --color-success-soft: 236 253 245;
+  --color-warning: 217 119 6; /* Deep Amber 600 */
+  --color-warning-soft: 255 251 235;
+  --color-danger: 215 38 61; /* Crisp Crimson */
+  --color-danger-soft: 255 241 242;
+  --color-info: 14 116 144; /* Deep Cyan */
+  --color-info-soft: 236 254 255;
+
+  --color-surface: 255 255 255; /* Crisp Paper White */
+  --color-surface-subtle: 241 241 238; /* Warm Stone */
+  --color-canvas: 247 247 244; /* Alabaster Neutral */
+  --color-border: 228 228 223; /* Warm Hairline */
+  --color-border-strong: 204 204 196;
+  --color-text: 20 22 25; /* Carbon Ink */
+  --color-text-muted: 96 101 108; /* Neutral Slate */
+  --color-shadow: 20 22 25;
+
+  /* Status pill tokens (Section 3.5 — WCAG AA >= 4.5:1) */
+  --status-slate-bg: 243 244 242;
+  --status-slate-fg: 63 68 74;
+  --status-slate-border: 212 215 210;
+
+  --status-emerald-bg: 236 253 245;
+  --status-emerald-fg: 4 120 87;
+  --status-emerald-border: 167 243 208;
+
+  --status-emerald-solid-bg: 13 110 82;
+  --status-emerald-solid-fg: 255 255 255;
+  --status-emerald-solid-border: 9 87 64;
+
+  --status-indigo-bg: 236 247 243;
+  --status-indigo-fg: 13 110 82;
+  --status-indigo-border: 167 243 208;
+
+  --status-violet-bg: 245 243 255;
+  --status-violet-fg: 109 40 217;
+  --status-violet-border: 221 214 254;
+
+  --status-amber-bg: 255 251 235;
+  --status-amber-fg: 146 64 14;
+  --status-amber-border: 253 230 138;
+
+  --status-teal-bg: 240 253 250;
+  --status-teal-fg: 15 118 110;
+  --status-teal-border: 153 246 228;
+
+  --status-sky-bg: 240 249 255;
+  --status-sky-fg: 3 105 161;
+  --status-sky-border: 186 230 253;
+
+  --status-blue-bg: 239 246 255;
+  --status-blue-fg: 29 78 216;
+  --status-blue-border: 191 219 254;
+
+  --status-green-bg: 240 253 244;
+  --status-green-fg: 21 128 61;
+  --status-green-border: 187 247 208;
+
+  --status-gray-bg: 243 244 246;
+  --status-gray-fg: 55 65 81;
+  --status-gray-border: 209 213 219;
+
+  --status-rose-bg: 255 241 242;
+  --status-rose-fg: 190 18 60;
+  --status-rose-border: 254 205 211;
+
+  /* WhatsApp preview tokens */
+  --color-whatsapp-canvas: 239 234 226;
+  --color-whatsapp-header: 7 94 84;
+  --color-whatsapp-bubble: 217 253 211;
+  --color-whatsapp-tick: 2 132 199;
+}
+
+[data-theme='dark'] {
+  --color-primary: 16 155 112; /* Crisp Obsidian Emerald (#109B70) */
+  --color-primary-hover: 13 136 98;
+  --color-primary-soft: 12 43 34; /* Deep Emerald Surface */
+  --color-primary-foreground: 255 255 255;
+
+  --color-success: 52 211 153;
+  --color-success-soft: 6 78 59;
+  --color-warning: 251 191 36;
+  --color-warning-soft: 92 43 10;
+  --color-danger: 251 113 133;
+  --color-danger-soft: 112 16 44;
+  --color-info: 56 189 248;
+  --color-info-soft: 12 74 110;
+
+  --color-surface: 20 23 26; /* Graphite Surface */
+  --color-surface-subtle: 30 34 40;
+  --color-canvas: 11 13 15; /* True Obsidian */
+  --color-border: 38 43 50;
+  --color-border-strong: 56 63 73;
+  --color-text: 242 244 245;
+  --color-text-muted: 152 160 170;
+  --color-shadow: 0 0 0;
+
+  --status-slate-bg: 30 34 40;
+  --status-slate-fg: 222 226 232;
+  --status-slate-border: 56 63 73;
+
+  --status-emerald-bg: 6 78 59;
+  --status-emerald-fg: 167 243 208;
+  --status-emerald-border: 4 120 87;
+
+  --status-emerald-solid-bg: 16 155 112;
+  --status-emerald-solid-fg: 255 255 255;
+  --status-emerald-solid-border: 52 211 153;
+
+  --status-indigo-bg: 12 43 34;
+  --status-indigo-fg: 167 243 208;
+  --status-indigo-border: 16 155 112;
+
+  --status-violet-bg: 46 16 101;
+  --status-violet-fg: 221 214 254;
+  --status-violet-border: 109 40 217;
+
+  --status-amber-bg: 69 26 3;
+  --status-amber-fg: 253 230 138;
+  --status-amber-border: 180 83 9;
+
+  --status-teal-bg: 19 78 74;
+  --status-teal-fg: 153 246 228;
+  --status-teal-border: 15 118 110;
+
+  --status-sky-bg: 12 74 110;
+  --status-sky-fg: 186 230 253;
+  --status-sky-border: 3 105 161;
+
+  --status-blue-bg: 30 58 138;
+  --status-blue-fg: 191 219 254;
+  --status-blue-border: 29 78 216;
+
+  --status-green-bg: 20 83 45;
+  --status-green-fg: 187 247 208;
+  --status-green-border: 21 128 61;
+
+  --status-gray-bg: 31 41 55;
+  --status-gray-fg: 209 213 219;
+  --status-gray-border: 75 85 99;
+
+  --status-rose-bg: 76 5 25;
+  --status-rose-fg: 254 205 211;
+  --status-rose-border: 190 18 60;
+
+  --color-whatsapp-canvas: 11 20 26;
+  --color-whatsapp-header: 31 44 51;
+  --color-whatsapp-bubble: 0 92 75;
+  --color-whatsapp-tick: 83 189 235;
+}

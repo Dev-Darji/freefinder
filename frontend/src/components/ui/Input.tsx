@@ -1,0 +1,69 @@
+import { forwardRef, useId } from 'react';
+import type { InputHTMLAttributes, ReactNode } from 'react';
+import { cn } from '@/lib/cn';
+
+export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  helperText?: string;
+  error?: string;
+  leftIcon?: ReactNode;
+  rightSlot?: ReactNode;
+}
+
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
+  { label, helperText, error, leftIcon, rightSlot, className, id, ...props },
+  ref,
+) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  const helperId = `${inputId}-helper`;
+  const errorId = `${inputId}-error`;
+
+  return (
+    <div className="w-full">
+      {label && (
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-text">
+          {label}
+        </label>
+      )}
+      <div className="relative flex items-center">
+        {leftIcon && (
+          <span
+            className="pointer-events-none absolute left-3 inline-flex items-center text-text-muted"
+            aria-hidden="true"
+          >
+            {leftIcon}
+          </span>
+        )}
+        <input
+          ref={ref}
+          id={inputId}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : helperText ? helperId : undefined}
+          className={cn(
+            'h-10 w-full rounded-lg border bg-surface px-3 text-sm text-text placeholder:text-text-muted',
+            'transition-colors duration-fast focus:border-primary focus:outline-none',
+            'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60',
+            error ? 'border-danger focus:border-danger' : 'border-border-strong',
+            leftIcon ? 'pl-9' : '',
+            rightSlot ? 'pr-10' : '',
+            className,
+          )}
+          {...props}
+        />
+        {rightSlot && <div className="absolute right-2 flex items-center">{rightSlot}</div>}
+      </div>
+      {error ? (
+        <p id={errorId} className="mt-1 text-xs text-danger" role="alert">
+          {error}
+        </p>
+      ) : (
+        helperText && (
+          <p id={helperId} className="mt-1 text-xs text-text-muted">
+            {helperText}
+          </p>
+        )
+      )}
+    </div>
+  );
+});

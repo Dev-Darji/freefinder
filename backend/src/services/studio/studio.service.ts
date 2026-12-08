@@ -1,0 +1,554 @@
+import type {
+  AuthUser,
+  BatchGenerateItemResult,
+  BatchGenerateRequest,
+  CreateTemplateRequest,
+  GenerateMessageRequest,
+  MessageDraft,
+  MessageLanguage,
+  MessageTemplate,
+  MessageTone,
+  StudioDatasetResponse,
+  UpdateMessageDraftRequest,
+} from '@lead-finder/shared';
+import { env } from '../../config/env.js';
+import { AppError } from '../../middleware/errorHandler.js';
+import { ApiUsageModel } from '../../models/ApiUsage.model.js';
+import { AuditLogModel } from '../../models/AuditLog.model.js';
+import { LeadModel } from '../../models/Lead.model.js';
+import { MessageModel } from '../../models/Message.model.js';
+import { TemplateModel } from '../../models/Template.model.js';
+import type { AiMessageProvider } from '../ai/aiProvider.interface.js';
+import { GeminiMessageProvider } from '../ai/geminiProvider.js';
+import { buildMessageCacheKey, getMappedFeaturesForCategory } from '../ai/messageCache.js';
+import { resolveWorkspaceCredentials } from '../settings/settings.service.js';
+
+export function renderTemplateBody(params: {
+  templateBody: string;
+  businessName: string;
+  city: string;
+  features: readonly string[];
+}): string {
+  const joinedFeatures = params.features.slice(0, 3).join(', ');
+  return params.templateBody
+    .replace(/\{\{business_name\}\}/g, params.businessName)
+    .replace(/\{\{city\}\}/g, params.city)
+    .replace(/\{\{features\}\}/g, joinedFeatures);
+}
+
+export function buildBuiltinFallbackTemplate(language: MessageLanguage, tone: MessageTone): string {
+  if (language === 'Hindi') {
+    return tone === 'Friendly'
+      ? 'नमस्ते *{{business_name}}*! हम {{city}} के स्थानीय बिज़नेस के लिए *{{features}}* के साथ साफ़ वेबसाइट बनाते हैं।\n\nक्या आप 2 मिनट का डेमो देखना चाहेंगे? बंद करने के लिए STOP लिखें।'
+      : 'नमस्ते *{{business_name}}*,\n\nहम {{city}} में व्यवसायों के लिए *{{features}}* वाली पेशेवर वेबसाइट बनाते हैं। यदि आप एक छोटा डेमो देखना चाहें, तो हाँ लिखें। बंद करने हेतु STOP भेजें।';
+  }
+  if (language === 'Gujarati') {
+    return tone === 'Friendly'
+      ? 'નમસ્તે *{{business_name}}*! અમે {{city}} ના બિઝનેસ માટે *{{features}}* સાથેની વેબસાઇટ બનાવીએ છીએ.\n\nશું આપ 2 મિનિટનો ડેમો જોવા માંગશો? બંધ કરવા STOP લખી મોકલો.'
+      : 'નમસ્તે *{{business_name}}*,\n\nઅમે {{city}} માં સ્થાનિક બિઝનેસ માટે *{{features}}* સાથે પ્રોફેશનલ વેબસાઇટ બનાવીએ છીએ. ડેમો જોવા માટે હા લખો. બંધ કરવા STOP મોકલો.';
+  }
+  return tone === 'Friendly'
+    ? 'Hello *{{business_name}}*! We help businesses in {{city}} build clean websites featuring *{{features}}*.\n\nWould you like to see a quick demo? Reply STOP to opt out.'
+    : 'Hello *{{business_name}}*,\n\nWe design reliable websites for businesses in {{city}} with *{{features}}* so local customers can easily reach you.\n\nReply YES to see a sample. Reply STOP to opt out.';
+}
+
+export class StudioService {
+  private readonly aiProvider: AiMessageProvider;
+  private readonly hasExplicitProvider: boolean;
+  private readonly dailyQuotaLimit: number;
+
+  constructor(
+    aiProvider?: AiMessageProvider,
+    dailyQuotaLimit: number = env.GEMINI_DAILY_QUOTA_LIMIT,
+  ) {
+    this.hasExplicitProvider = Boolean(aiProvider);
+    this.aiProvider = aiProvider ?? new GeminiMessageProvider();
+    this.dailyQuotaLimit = dailyQuotaLimit;
+  }
+
+  private async getAiProviderForAuth(auth: AuthUser): Promise<AiMessageProvider> {
+    if (this.hasExplicitProvider) {
+      return this.aiProvider;
+    }
+    const creds = await resolveWorkspaceCredentials(auth);
+    return new GeminiMessageProvider(creds.geminiApiKey, creds.geminiModel);
+  }
+
+  public async getStudioDataset(auth: AuthUser): Promise<StudioDatasetResponse> {
+    const [messages, templates, leads, activeAiProvider] = await Promise.all([
+      MessageModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
+        .sort({ updatedAt: -1 })
+        .lean(),
+      TemplateModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
+        .sort({ updatedAt: -1 })
+        .lean(),
+      LeadModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
+        .select({ _id: 1, name: 1, category: 1, city: 1 })
+        .lean(),
+      this.getAiProviderForAuth(auth),
+    ]);
+
+    const leadMap = new Map(leads.map((l) => [String(l._id), l]));
+
+    const drafts: MessageDraft[] = messages.map((m) => {
+      const lead = leadMap.get(m.leadId);
+      return {
+        id: String(m._id),
+        leadId: m.leadId,
+        businessName: lead?.name ?? 'Business',
+        category: lead?.category ?? 'Other local businesses',
+        city: lead?.city ?? '',
+        suggestedFeatures: m.suggestedFeatures,
+        language: m.language,
+        tone: m.tone,
+        source: m.source,
+        approvalStatus: m.approvalStatus,
+        body: m.body,
+        templateId: m.templateId,
+        generatedAt: m.createdAt.toISOString(),
+        approvedAt: m.approvedAt ? m.approvedAt.toISOString() : null,
+        errorReason: null,
+      };
+    });
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const usageAgg = await ApiUsageModel.aggregate<{ total: number }>([
+      {
+        $match: {
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          provider: 'gemini',
+          dateKey: todayKey,
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$requestCount' } } },
+    ]);
+    const usedToday = usageAgg[0]?.total ?? 0;
+
+    return {
+      drafts,
+      templates: templates.map((t) => ({
+        id: String(t._id),
+        name: t.name,
+        category: t.category,
+        language: t.language,
+        tone: t.tone,
+        body: t.body,
+        isDefault: t.isDefault,
+        whatsappTemplateName: t.whatsappTemplateName,
+        whatsappTemplateApproved: t.whatsappTemplateApproved,
+        updatedAt: t.updatedAt.toISOString(),
+      })),
+      aiConfigured: activeAiProvider.isConfigured(),
+      aiQuotaExhausted: usedToday >= this.dailyQuotaLimit,
+    };
+  }
+
+  public async generateForLead(
+    auth: AuthUser,
+    request: GenerateMessageRequest,
+  ): Promise<MessageDraft> {
+    const lead = await LeadModel.findOne({
+      _id: request.leadId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    }).lean();
+
+    if (!lead) {
+      throw new AppError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
+    }
+
+    const features = getMappedFeaturesForCategory(lead.category);
+    const cacheKey = buildMessageCacheKey({
+      leadId: String(lead._id),
+      language: request.language,
+      tone: request.tone,
+      features,
+    });
+
+    if (!request.forceRegenerate && !request.forceTemplate) {
+      const cached = await MessageModel.findOne({
+        userId: auth.userId,
+        workspaceId: auth.workspaceId,
+        cacheKey,
+      }).lean();
+
+      if (cached) {
+        return {
+          id: String(cached._id),
+          leadId: cached.leadId,
+          businessName: lead.name,
+          category: lead.category,
+          city: lead.city,
+          suggestedFeatures: cached.suggestedFeatures,
+          language: cached.language,
+          tone: cached.tone,
+          source: cached.source,
+          approvalStatus: cached.approvalStatus,
+          body: cached.body,
+          templateId: cached.templateId,
+          generatedAt: cached.createdAt.toISOString(),
+          approvedAt: cached.approvedAt ? cached.approvedAt.toISOString() : null,
+          errorReason: null,
+        };
+      }
+    }
+
+    let source: 'ai' | 'template' = 'template';
+    let body = '';
+    let templateId: string | null = null;
+    let suggestedFeatures = [...features];
+    let errorReason: string | null = null;
+
+    const todayIso = new Date().toISOString();
+    const dateKey = todayIso.slice(0, 10);
+    const monthKey = todayIso.slice(0, 7);
+
+    const activeAiProvider = await this.getAiProviderForAuth(auth);
+
+    if (!request.forceTemplate && activeAiProvider.isConfigured()) {
+      try {
+        const aiResult = await activeAiProvider.generateMessage({
+          businessName: lead.name,
+          category: lead.category,
+          city: lead.city,
+          features,
+          language: request.language,
+          tone: request.tone,
+        });
+        source = 'ai';
+        body = aiResult.message;
+        suggestedFeatures = aiResult.suggestedFeatures;
+
+        await ApiUsageModel.create({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          provider: 'gemini',
+          operation: 'gemini:generateContent',
+          requestCount: 1,
+          dateKey,
+          monthKey,
+          status: 'success',
+        });
+      } catch (err) {
+        const code = err instanceof AppError ? err.code : 'GEMINI_ERROR';
+        errorReason =
+          err instanceof Error ? err.message : 'AI generation failed; used template fallback.';
+        await ApiUsageModel.create({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          provider: 'gemini',
+          operation: 'gemini:generateContent',
+          requestCount: 1,
+          dateKey,
+          monthKey,
+          status: 'error',
+          errorCode: code,
+        });
+      }
+    }
+
+    if (source === 'template' || !body) {
+      const matchedTemplate =
+        (await TemplateModel.findOne({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          language: request.language,
+          category: lead.category,
+          isDefault: true,
+        }).lean()) ??
+        (await TemplateModel.findOne({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          language: request.language,
+        }).lean());
+
+      const templateBody =
+        matchedTemplate?.body ?? buildBuiltinFallbackTemplate(request.language, request.tone);
+      templateId = matchedTemplate ? String(matchedTemplate._id) : null;
+      body = renderTemplateBody({
+        templateBody,
+        businessName: lead.name,
+        city: lead.city,
+        features,
+      });
+      source = 'template';
+    }
+
+    const saved = await MessageModel.findOneAndUpdate(
+      { userId: auth.userId, workspaceId: auth.workspaceId, leadId: String(lead._id) },
+      {
+        $set: {
+          cacheKey,
+          language: request.language,
+          tone: request.tone,
+          source,
+          approvalStatus: 'awaiting_approval',
+          body,
+          suggestedFeatures,
+          templateId,
+          approvedAt: null,
+        },
+      },
+      { upsert: true, new: true },
+    ).lean();
+
+    const shouldAdvanceLeadStatus =
+      lead.leadStatus === 'New' ||
+      lead.leadStatus === 'Verified' ||
+      lead.leadStatus === 'Selected' ||
+      lead.leadStatus === 'Message Generated';
+
+    await LeadModel.updateOne(
+      { _id: lead._id, userId: auth.userId, workspaceId: auth.workspaceId },
+      {
+        ...(shouldAdvanceLeadStatus ? { $set: { leadStatus: 'Awaiting Approval' as const } } : {}),
+        $push: {
+          messageHistory: {
+            id: `mh-${Date.now()}`,
+            campaignId: null,
+            campaignName: 'Message Studio',
+            body,
+            language: request.language,
+            direction: 'outbound',
+            deliveryStatus: 'pending',
+            timestamp: new Date().toISOString(),
+          },
+        },
+      },
+    );
+
+    return {
+      id: String(saved._id),
+      leadId: saved.leadId,
+      businessName: lead.name,
+      category: lead.category,
+      city: lead.city,
+      suggestedFeatures: saved.suggestedFeatures,
+      language: saved.language,
+      tone: saved.tone,
+      source: saved.source,
+      approvalStatus: saved.approvalStatus,
+      body: saved.body,
+      templateId: saved.templateId,
+      generatedAt: saved.createdAt.toISOString(),
+      approvedAt: null,
+      errorReason,
+    };
+  }
+
+  public async batchGenerate(
+    auth: AuthUser,
+    payload: BatchGenerateRequest,
+  ): Promise<BatchGenerateItemResult[]> {
+    const results: BatchGenerateItemResult[] = [];
+    for (const leadId of payload.leadIds) {
+      try {
+        const draft = await this.generateForLead(auth, {
+          leadId,
+          language: payload.language,
+          tone: payload.tone,
+          forceTemplate: payload.forceTemplate,
+        });
+        results.push({ leadId, success: true, draft, errorReason: null });
+      } catch (err) {
+        results.push({
+          leadId,
+          success: false,
+          draft: null,
+          errorReason: err instanceof Error ? err.message : 'Generation failed.',
+        });
+      }
+    }
+    return results;
+  }
+
+  public async updateDraft(
+    auth: AuthUser,
+    draftId: string,
+    payload: UpdateMessageDraftRequest,
+  ): Promise<MessageDraft> {
+    const existing = await MessageModel.findOne({
+      _id: draftId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    });
+    if (!existing) {
+      throw new AppError(404, 'DRAFT_NOT_FOUND', 'Message draft not found.');
+    }
+    if (existing.approvalStatus === 'approved') {
+      throw new AppError(
+        400,
+        'DRAFT_LOCKED_APPROVED',
+        'Approved messages are locked. Unapprove before editing.',
+      );
+    }
+
+    if (payload.body !== undefined) existing.body = payload.body;
+    if (payload.language !== undefined) existing.language = payload.language;
+    if (payload.tone !== undefined) existing.tone = payload.tone;
+    if (payload.approvalStatus !== undefined) existing.approvalStatus = payload.approvalStatus;
+    await existing.save();
+
+    const lead = await LeadModel.findById(existing.leadId).lean();
+    return {
+      id: String(existing._id),
+      leadId: existing.leadId,
+      businessName: lead?.name ?? 'Business',
+      category: lead?.category ?? 'Other local businesses',
+      city: lead?.city ?? '',
+      suggestedFeatures: existing.suggestedFeatures,
+      language: existing.language,
+      tone: existing.tone,
+      source: existing.source,
+      approvalStatus: existing.approvalStatus,
+      body: existing.body,
+      templateId: existing.templateId,
+      generatedAt: existing.createdAt.toISOString(),
+      approvedAt: existing.approvedAt ? existing.approvedAt.toISOString() : null,
+      errorReason: null,
+    };
+  }
+
+  public async setApproval(
+    auth: AuthUser,
+    draftId: string,
+    approved: boolean,
+  ): Promise<MessageDraft> {
+    const existing = await MessageModel.findOne({
+      _id: draftId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    });
+    if (!existing) {
+      throw new AppError(404, 'DRAFT_NOT_FOUND', 'Message draft not found.');
+    }
+    if (approved && existing.body.trim().length === 0) {
+      throw new AppError(400, 'EMPTY_DRAFT', 'Cannot approve an empty message.');
+    }
+
+    existing.approvalStatus = approved ? 'approved' : 'awaiting_approval';
+    existing.approvedAt = approved ? new Date() : null;
+    await existing.save();
+
+    const targetLead = await LeadModel.findById(existing.leadId).lean();
+    if (targetLead) {
+      const canSetEligible =
+        approved &&
+        targetLead.eligibility === 'ELIGIBLE' &&
+        (targetLead.leadStatus === 'Awaiting Approval' ||
+          targetLead.leadStatus === 'Message Generated' ||
+          targetLead.leadStatus === 'Selected');
+      const canRevertToAwaiting = !approved && targetLead.leadStatus === 'Eligible for Outreach';
+
+      const statusUpdate = canSetEligible
+        ? { leadStatus: 'Eligible for Outreach' as const }
+        : canRevertToAwaiting
+          ? { leadStatus: 'Awaiting Approval' as const }
+          : {};
+
+      await LeadModel.updateOne(
+        { _id: existing.leadId, userId: auth.userId, workspaceId: auth.workspaceId },
+        {
+          ...(Object.keys(statusUpdate).length > 0 ? { $set: statusUpdate } : {}),
+          $push: {
+            messageHistory: {
+              id: `mh-${Date.now()}`,
+              campaignId: null,
+              campaignName: 'Message Studio',
+              body: existing.body,
+              language: existing.language,
+              direction: 'outbound',
+              deliveryStatus: approved ? 'scheduled' : 'pending',
+              timestamp: new Date().toISOString(),
+            },
+          },
+        },
+      );
+    }
+
+    await AuditLogModel.create({
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+      action: approved ? 'message.approved' : 'message.rejected',
+      targetType: 'message',
+      targetId: String(existing._id),
+      summary: approved ? 'Approved proposal draft for outreach' : 'Unapproved proposal draft',
+      metadata: { leadId: existing.leadId },
+    });
+
+    const lead = await LeadModel.findById(existing.leadId).lean();
+    return {
+      id: String(existing._id),
+      leadId: existing.leadId,
+      businessName: lead?.name ?? 'Business',
+      category: lead?.category ?? 'Other local businesses',
+      city: lead?.city ?? '',
+      suggestedFeatures: existing.suggestedFeatures,
+      language: existing.language,
+      tone: existing.tone,
+      source: existing.source,
+      approvalStatus: existing.approvalStatus,
+      body: existing.body,
+      templateId: existing.templateId,
+      generatedAt: existing.createdAt.toISOString(),
+      approvedAt: existing.approvedAt ? existing.approvedAt.toISOString() : null,
+      errorReason: null,
+    };
+  }
+
+  public async createTemplate(
+    auth: AuthUser,
+    payload: CreateTemplateRequest,
+  ): Promise<MessageTemplate> {
+    if (payload.isDefault) {
+      await TemplateModel.updateMany(
+        {
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          category: payload.category,
+          language: payload.language,
+        },
+        { $set: { isDefault: false } },
+      );
+    }
+
+    const created = await TemplateModel.create({
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+      name: payload.name,
+      category: payload.category,
+      language: payload.language,
+      tone: payload.tone,
+      body: payload.body,
+      isDefault: payload.isDefault ?? false,
+      whatsappTemplateName: payload.whatsappTemplateName ?? null,
+      whatsappTemplateApproved: Boolean(payload.whatsappTemplateName),
+    });
+
+    return {
+      id: String(created._id),
+      name: created.name,
+      category: created.category,
+      language: created.language,
+      tone: created.tone,
+      body: created.body,
+      isDefault: created.isDefault,
+      whatsappTemplateName: created.whatsappTemplateName,
+      whatsappTemplateApproved: created.whatsappTemplateApproved,
+      updatedAt: created.updatedAt.toISOString(),
+    };
+  }
+
+  public async deleteTemplate(auth: AuthUser, templateId: string): Promise<{ deleted: boolean }> {
+    const deleted = await TemplateModel.findOneAndDelete({
+      _id: templateId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    }).lean();
+    if (!deleted) {
+      throw new AppError(404, 'TEMPLATE_NOT_FOUND', 'Template not found.');
+    }
+    return { deleted: true };
+  }
+}

@@ -1,0 +1,962 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Filter,
+  LayoutGrid,
+  ListChecks,
+  Lock,
+  MapPin,
+  Phone,
+  PhoneOff,
+  RefreshCw,
+  Search,
+  Star,
+  Table as TableIcon,
+  X,
+} from 'lucide-react';
+import { BUSINESS_CATEGORIES } from '@lead-finder/shared';
+import type { BusinessDiscoveryItem, WebsiteStatus } from '@lead-finder/shared';
+import {
+  Badge,
+  Button,
+  Card,
+  CardSkeleton,
+  Checkbox,
+  DataTable,
+  Drawer,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  Select,
+  Slider,
+  StatusPill,
+  useToast,
+} from '@/components/ui';
+import type { DataTableColumn } from '@/components/ui';
+import { AuthModal } from '@/features/auth/components/AuthModal';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { NormalizedApiError } from '@/lib/apiClient';
+import { SUGGESTED_CITIES } from '@/lib/cities';
+import { cn } from '@/lib/cn';
+import { formatDateTime } from '@/lib/formatters';
+import { useAppUi } from '@/hooks/useAppUi';
+import { useSavedListsQuery } from '@/features/leads/api/leadsApi';
+import { platform } from '@/platform';
+import {
+  fetchSearchPageApi,
+  useDiscoveryQuota,
+  useDiscoverySearchMutation,
+  useSaveDiscoveredLeadsMutation,
+  useVerifyWebsiteMutation,
+} from './api/discoveryApi';
+
+type WebsiteFilterValue = 'ALL' | WebsiteStatus;
+type MaxResultsValue = 10 | 25 | 50 | 100;
+
+const SEARCH_STEPS = ['Finding businesses', 'Checking websites', 'Saving results'] as const;
+
+const PAGE_SIZE = 12;
+
+export function FindBusinessesPage() {
+  const [searchParams] = useSearchParams();
+  const { pushToast } = useToast();
+  const { viewState, setViewState } = useAppUi();
+
+  const quotaQuery = useDiscoveryQuota();
+  const savedListsQuery = useSavedListsQuery();
+  const savedLists = savedListsQuery.data ?? [];
+  const searchMutation = useDiscoverySearchMutation();
+  const saveLeadsMutation = useSaveDiscoveredLeadsMutation();
+  const verifyMutation = useVerifyWebsiteMutation();
+
+  const [city, setCity] = useState(() => searchParams.get('city') ?? 'Surat');
+  const [citySuggestionsOpen, setCitySuggestionsOpen] = useState(false);
+  const [category, setCategory] = useState<string>(
+    () => searchParams.get('category') ?? 'Restaurants',
+  );
+  const [radiusKm, setRadiusKm] = useState<number>(() => {
+    const r = Number(searchParams.get('radius'));
+    return Number.isFinite(r) && r >= 1 && r <= 25 ? r : 10;
+  });
+  const [websiteFilter, setWebsiteFilter] = useState<WebsiteFilterValue>('ALL');
+  const [maxResults, setMaxResults] = useState<MaxResultsValue>(25);
+
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const [searchId, setSearchId] = useState<string | null>(null);
+  const [items, setItems] = useState<BusinessDiscoveryItem[]>([]);
+  const [totalFound, setTotalFound] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [deduplicatedCount, setDeduplicatedCount] = useState(0);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [apiError, setApiError] = useState<{
+    code: string;
+    message: string;
+    details?: string;
+  } | null>(null);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [savedPlaceIds, setSavedPlaceIds] = useState<Set<string>>(() => new Set());
+  const [evidenceItem, setEvidenceItem] = useState<BusinessDiscoveryItem | null>(null);
+  const [addToListModalOpen, setAddToListModalOpen] = useState(false);
+  const [targetListId, setTargetListId] = useState('');
+
+  const [searchStepIdx, setSearchStepIdx] = useState(0);
+  const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (stepTimerRef.current !== null) {
+        globalThis.clearInterval(stepTimerRef.current);
+      }
+    };
+  }, []);
+
+  const runSearch = async () => {
+    if (!city.trim()) {
+      pushToast({ variant: 'error', title: 'Please enter or select a city' });
+      return;
+    }
+
+    setMobileFiltersOpen(false);
+    setApiError(null);
+    setSearchStepIdx(0);
+    setSelectedIds(new Set());
+
+    if (stepTimerRef.current !== null) {
+      globalThis.clearInterval(stepTimerRef.current);
+    }
+    const activeTimerId = globalThis.setInterval(() => {
+      setSearchStepIdx((prev) => (prev < 2 ? prev + 1 : prev));
+    }, 450);
+    stepTimerRef.current = activeTimerId;
+
+    try {
+      const response = await searchMutation.mutateAsync({
+        city: city.trim(),
+        category,
+        radiusKm,
+        websiteStatus: websiteFilter,
+        maxResults,
+        page: 1,
+        pageSize: PAGE_SIZE,
+      });
+
+      setSearchId(response.searchId);
+      setItems(response.items);
+      setTotalFound(response.totalFound);
+      setCurrentPage(response.page);
+      setHasMore(response.hasMore);
+      setDeduplicatedCount(response.deduplicatedCount);
+      setHasSearched(true);
+      void quotaQuery.refetch();
+
+      pushToast({
+        variant: 'success',
+        title: `Found ${response.totalFound} businesses in ${city.trim()}`,
+        description:
+          response.deduplicatedCount > 0
+            ? `${response.deduplicatedCount} duplicate(s) removed automatically.`
+            : undefined,
+      });
+    } catch (err) {
+      if (err instanceof NormalizedApiError) {
+        if (err.code === 'UNAUTHORIZED' || err.code === 'SESSION_EXPIRED') {
+          setAuthModalOpen(true);
+        }
+        setApiError({
+          code: err.code,
+          message: err.message,
+          details: err.details,
+        });
+      } else {
+        setApiError({
+          code: 'NETWORK_ERROR',
+          message:
+            'Could not reach the discovery backend API. Ensure the backend server is running on port 4000.',
+          details: err instanceof Error ? err.message : undefined,
+        });
+      }
+    } finally {
+      globalThis.clearInterval(activeTimerId);
+      stepTimerRef.current = null;
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (!searchId || !hasMore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = currentPage + 1;
+      const response = await fetchSearchPageApi(searchId, nextPage, PAGE_SIZE);
+      setItems((prev) => [...prev, ...response.items]);
+      setCurrentPage(response.page);
+      setHasMore(response.hasMore);
+    } catch (err) {
+      const msg = err instanceof NormalizedApiError ? err.message : 'Unable to load the next page.';
+      pushToast({ variant: 'error', title: 'Pagination error', description: msg });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const estimatedRequests = Math.max(1, Math.ceil(maxResults / 20));
+
+  const citySuggestions = useMemo(() => {
+    const query = city.trim().toLowerCase();
+    if (!query) return SUGGESTED_CITIES;
+    return SUGGESTED_CITIES.filter((c) => c.toLowerCase().includes(query));
+  }, [city]);
+
+  const enrichedResults = useMemo(
+    () =>
+      items.map((item) => ({
+        ...item,
+        alreadyInLeads: item.alreadyInLeads || savedPlaceIds.has(item.placeId),
+      })),
+    [items, savedPlaceIds],
+  );
+
+  const toggleSelect = (item: BusinessDiscoveryItem, checked: boolean) => {
+    if (item.alreadyInLeads) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(item.id);
+      else next.delete(item.id);
+      return next;
+    });
+  };
+
+  const handleAddSelectedToLeads = async (listId?: string, listName?: string) => {
+    const selectedItems = enrichedResults.filter((item) => selectedIds.has(item.id));
+    if (selectedItems.length === 0) return;
+
+    try {
+      const res = await saveLeadsMutation.mutateAsync({
+        items: selectedItems,
+        listId,
+      });
+
+      setSavedPlaceIds((prev) => {
+        const next = new Set(prev);
+        selectedItems.forEach((item) => next.add(item.placeId));
+        return next;
+      });
+      setSelectedIds(new Set());
+      setAddToListModalOpen(false);
+
+      pushToast({
+        variant: 'success',
+        title: `Saved ${res.savedCount} lead${res.savedCount === 1 ? '' : 's'} to MongoDB`,
+        description: [
+          res.skippedDuplicates > 0 ? `${res.skippedDuplicates} duplicate(s) skipped.` : '',
+          listName ? `List: "${listName}".` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    } catch (err) {
+      if (err instanceof NormalizedApiError) {
+        if (err.code === 'UNAUTHORIZED') setAuthModalOpen(true);
+        pushToast({ variant: 'error', title: 'Could not save leads', description: err.message });
+      }
+    }
+  };
+
+  const loading = viewState === 'loading' || searchMutation.isPending;
+  const error = viewState === 'error' || apiError !== null;
+  const empty = viewState === 'empty';
+
+  const tableColumns: Array<DataTableColumn<BusinessDiscoveryItem>> = [
+    {
+      id: 'select',
+      header: 'Save',
+      hideable: false,
+      cell: (item) =>
+        item.alreadyInLeads ? (
+          <Badge tone="indigo">In your leads</Badge>
+        ) : (
+          <Checkbox
+            checked={selectedIds.has(item.id)}
+            onChange={(checked) => toggleSelect(item, checked)}
+            ariaLabel={`Save ${item.name} to leads`}
+          />
+        ),
+    },
+    {
+      id: 'business',
+      header: 'Business',
+      accessor: (r) => r.name,
+      sortable: true,
+      cell: (r) => (
+        <div>
+          <p className="font-medium text-text">{r.name}</p>
+          <p className="text-xs text-text-muted">{r.category}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'location',
+      header: 'Address',
+      cell: (r) => (
+        <div className="max-w-xs">
+          <p className="truncate text-xs text-text">{r.address}</p>
+          <p className="text-xs text-text-muted">{r.city}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'phone',
+      header: 'Phone',
+      cell: (r) =>
+        r.phone ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-text tabular-nums whitespace-nowrap">
+            <Phone className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
+            {r.phone}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+            <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+            Missing
+          </span>
+        ),
+    },
+    {
+      id: 'rating',
+      header: 'Rating',
+      accessor: (r) => r.rating ?? 0,
+      sortable: true,
+      cell: (r) =>
+        r.rating !== null ? (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-text tabular-nums">
+            <Star className="h-3.5 w-3.5 text-warning fill-warning" aria-hidden="true" />
+            {r.rating.toFixed(1)}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      id: 'websiteStatus',
+      header: 'Website status',
+      cell: (r) => (
+        <div className="flex items-center gap-2">
+          <StatusPill kind="website" status={r.websiteStatus} />
+          <button
+            type="button"
+            onClick={() => setEvidenceItem(r)}
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Evidence
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  const filterPanelContent = (
+    <div className="space-y-5">
+      <div className="relative">
+        <Input
+          label="City / Location"
+          placeholder="Search city (e.g. Surat)..."
+          leftIcon={<MapPin className="h-4 w-4" />}
+          value={city}
+          onFocus={() => setCitySuggestionsOpen(true)}
+          onBlur={() => globalThis.setTimeout(() => setCitySuggestionsOpen(false), 150)}
+          onChange={(e) => {
+            setCity(e.target.value);
+            setCitySuggestionsOpen(true);
+          }}
+        />
+        {citySuggestionsOpen && citySuggestions.length > 0 && (
+          <ul className="absolute z-30 mt-1 max-h-44 w-full overflow-auto rounded-xl border border-border bg-surface p-1 shadow-popover">
+            {citySuggestions.map((item) => (
+              <li key={item}>
+                <button
+                  type="button"
+                  onMouseDown={() => {
+                    setCity(item);
+                    setCitySuggestionsOpen(false);
+                  }}
+                  className="w-full rounded-lg px-3 py-1.5 text-left text-sm text-text hover:bg-surface-subtle"
+                >
+                  {item}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <span className="mb-2 block text-sm font-medium text-text">Category</span>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCategory('All')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-fast',
+              category === 'All'
+                ? 'border-primary bg-primary-soft text-primary'
+                : 'border-border bg-surface text-text-muted hover:text-text',
+            )}
+          >
+            All categories
+          </button>
+          {BUSINESS_CATEGORIES.map((cat) => {
+            const active = category === cat.label;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategory(cat.label)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-fast',
+                  active
+                    ? 'border-primary bg-primary-soft text-primary'
+                    : 'border-border bg-surface text-text-muted hover:text-text',
+                )}
+              >
+                <CategoryIcon iconName={cat.iconName} className="h-3.5 w-3.5" />
+                <span>{cat.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <Slider
+        label="Search radius"
+        min={1}
+        max={25}
+        unit="km"
+        value={radiusKm}
+        onChange={setRadiusKm}
+      />
+
+      <div>
+        <span className="mb-2 block text-sm font-medium text-text">Website status</span>
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-canvas p-1">
+          {(
+            [
+              { value: 'ALL', label: 'All' },
+              { value: 'NO_WEBSITE_DETECTED', label: 'No website' },
+              { value: 'WEBSITE_AVAILABLE', label: 'Has website' },
+              { value: 'POSSIBLY_BROKEN', label: 'Broken' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setWebsiteFilter(opt.value)}
+              className={cn(
+                'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-fast',
+                websiteFilter === opt.value
+                  ? 'bg-surface text-primary shadow-card'
+                  : 'text-text-muted hover:text-text',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <Select
+        label="Max results"
+        value={String(maxResults)}
+        onChange={(e) => {
+          const val = Number(e.target.value);
+          if (val === 10 || val === 25 || val === 50 || val === 100) {
+            setMaxResults(val);
+          }
+        }}
+        options={[
+          { value: '10', label: '10 businesses' },
+          { value: '25', label: '25 businesses' },
+          { value: '50', label: '50 businesses' },
+          { value: '100', label: '100 businesses' },
+        ]}
+      />
+
+      <div className="space-y-2.5 pt-1">
+        <p className="text-xs text-text-muted">
+          Estimated API usage:{' '}
+          <strong className="font-medium text-text">{estimatedRequests} requests</strong>
+        </p>
+        {quotaQuery.data && (
+          <p className="text-xs text-text-muted tabular-nums">
+            Daily quota: {quotaQuery.data.usedToday} / {quotaQuery.data.dailyLimit} used
+            {!quotaQuery.data.configured && ' (Places key missing)'}
+          </p>
+        )}
+        <Button
+          variant="primary"
+          className="w-full"
+          leftIcon={<Search className="h-4 w-4" />}
+          loading={searchMutation.isPending}
+          onClick={() => void runSearch()}
+        >
+          Search
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 pb-20">
+      <PageHeader
+        title="Find Businesses"
+        description="Search live via Google Places API, deduplicate across saved leads, and inspect website evidence."
+        actions={
+          <div className="flex items-center gap-2">
+            {quotaQuery.error instanceof NormalizedApiError &&
+              quotaQuery.error.code === 'UNAUTHORIZED' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Lock className="h-3.5 w-3.5" />}
+                  onClick={() => setAuthModalOpen(true)}
+                >
+                  Sign in for API
+                </Button>
+              )}
+            <Button
+              variant="secondary"
+              className="lg:hidden"
+              leftIcon={<Filter className="h-4 w-4" />}
+              onClick={() => setMobileFiltersOpen(true)}
+            >
+              Filters
+            </Button>
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+              <button
+                type="button"
+                aria-label="Card view"
+                onClick={() => setViewMode('cards')}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
+                  viewMode === 'cards' ? 'bg-primary-soft text-primary' : 'text-text-muted',
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Cards
+              </button>
+              <button
+                type="button"
+                aria-label="Table view"
+                onClick={() => setViewMode('table')}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
+                  viewMode === 'table' ? 'bg-primary-soft text-primary' : 'text-text-muted',
+                )}
+              >
+                <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                Table
+              </button>
+            </div>
+          </div>
+        }
+      />
+
+      {searchMutation.isPending && (
+        <Card className="border-primary/40 bg-primary-soft/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-text">{SEARCH_STEPS[searchStepIdx]}...</p>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
+                {SEARCH_STEPS.map((label, idx) => (
+                  <span
+                    key={label}
+                    className={cn(
+                      'inline-flex items-center gap-1',
+                      idx <= searchStepIdx && 'font-medium text-primary',
+                    )}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-normal"
+              style={{ width: `${((searchStepIdx + 1) / SEARCH_STEPS.length) * 100}%` }}
+            />
+          </div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <aside className="hidden lg:block lg:col-span-4 xl:col-span-3">
+          <Card className="sticky top-20 p-5">{filterPanelContent}</Card>
+        </aside>
+
+        <div className="lg:col-span-8 xl:col-span-9 space-y-4">
+          {error ? (
+            <ErrorState
+              title="Search could not complete"
+              message={
+                apiError?.message ??
+                'We could not reach the business discovery provider. Check your API quota or retry.'
+              }
+              technicalDetail={
+                apiError
+                  ? `${apiError.code}${apiError.details ? `: ${apiError.details}` : ''}`
+                  : 'Simulated error state'
+              }
+              onRetry={() => {
+                setViewState('normal');
+                setApiError(null);
+                if (apiError?.code === 'UNAUTHORIZED' || apiError?.code === 'SESSION_EXPIRED') {
+                  setAuthModalOpen(true);
+                } else {
+                  void runSearch();
+                }
+              }}
+            />
+          ) : loading ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <CardSkeleton key={idx} />
+              ))}
+            </div>
+          ) : empty || (hasSearched && enrichedResults.length === 0) ? (
+            <EmptyState
+              title="No businesses matched"
+              description="No businesses matched. Try a larger radius or a different category."
+              actionLabel="Reset filters"
+              onAction={() => {
+                setViewState('normal');
+                setCategory('All');
+                setWebsiteFilter('ALL');
+              }}
+            />
+          ) : !hasSearched ? (
+            <EmptyState
+              icon={<Search className="h-6 w-6" />}
+              title="Ready to discover local businesses"
+              description="Select a city, category, and radius on the left, then click Search to query Google Places and check website status."
+              actionLabel="Search now"
+              onAction={() => void runSearch()}
+            />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
+                <span>
+                  Showing{' '}
+                  <strong className="font-medium text-text">{enrichedResults.length}</strong> of{' '}
+                  <strong className="font-medium text-text">{totalFound}</strong> businesses
+                  {deduplicatedCount > 0 && ` (${deduplicatedCount} duplicate(s) filtered)`}
+                </span>
+                <span>Duplicates already saved in My Leads are locked automatically</span>
+              </div>
+
+              {viewMode === 'table' ? (
+                <DataTable rows={enrichedResults} columns={tableColumns} getRowId={(r) => r.id} />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {enrichedResults.map((item) => {
+                    const isChecked = selectedIds.has(item.id);
+                    return (
+                      <Card
+                        key={item.id}
+                        className={cn(
+                          'flex flex-col justify-between p-4 transition-colors duration-fast',
+                          isChecked && 'border-primary bg-primary-soft/25',
+                        )}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="truncate text-base font-semibold text-text">
+                                {item.name}
+                              </h3>
+                              <p className="text-xs text-text-muted">{item.category}</p>
+                            </div>
+                            {item.alreadyInLeads ? (
+                              <Badge tone="indigo">In your leads</Badge>
+                            ) : (
+                              <Checkbox
+                                checked={isChecked}
+                                onChange={(checked) => toggleSelect(item, checked)}
+                                ariaLabel={`Save ${item.name} to leads`}
+                              />
+                            )}
+                          </div>
+
+                          <p className="mt-2.5 flex items-start gap-1.5 text-xs text-text-muted">
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>{item.address}</span>
+                          </p>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+                            {item.phone ? (
+                              <span className="inline-flex items-center gap-1 text-text tabular-nums">
+                                <Phone className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                                {item.phone}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-text-muted">
+                                <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                No phone
+                              </span>
+                            )}
+                            {item.rating !== null && (
+                              <span className="inline-flex items-center gap-1 font-medium text-text tabular-nums">
+                                <Star
+                                  className="h-3.5 w-3.5 text-warning fill-warning"
+                                  aria-hidden="true"
+                                />
+                                {item.rating.toFixed(1)}
+                                {item.reviewCount !== null && (
+                                  <span className="text-text-muted">({item.reviewCount})</span>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                          <StatusPill kind="website" status={item.websiteStatus} />
+                          <div className="flex items-center gap-3 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setEvidenceItem(item)}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              Check evidence
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => platform.links.openExternalUrl(item.mapLink)}
+                              className="inline-flex items-center gap-1 text-text-muted hover:text-text min-h-[36px]"
+                            >
+                              Map <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+
+              {hasMore && (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    variant="secondary"
+                    loading={loadingMore}
+                    onClick={() => void handleLoadMore()}
+                  >
+                    Load more (Showing {enrichedResults.length} of {totalFound})
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-popover">
+          <span className="text-sm font-medium text-text tabular-nums">
+            <strong className="text-primary">{selectedIds.size}</strong> business
+            {selectedIds.size === 1 ? '' : 'es'} selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              loading={saveLeadsMutation.isPending}
+              leftIcon={<ListChecks className="h-4 w-4" />}
+              onClick={() => void handleAddSelectedToLeads()}
+            >
+              Add {selectedIds.size} to leads
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setAddToListModalOpen(true)}>
+              Add to list
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<X className="h-4 w-4" />}
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <Drawer
+        open={mobileFiltersOpen}
+        onClose={() => setMobileFiltersOpen(false)}
+        title="Discovery Filters"
+        subtitle="Filter local businesses by city, category, and website status."
+        mobileVariant="bottom"
+      >
+        {filterPanelContent}
+      </Drawer>
+
+      <Modal
+        open={Boolean(evidenceItem)}
+        onClose={() => setEvidenceItem(null)}
+        title={
+          evidenceItem ? `Verification Evidence — ${evidenceItem.name}` : 'Verification Evidence'
+        }
+        size="md"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            {evidenceItem && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={verifyMutation.isPending}
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  const target = evidenceItem;
+                  void verifyMutation
+                    .mutateAsync({
+                      url: target.evidence.checkedUrl ?? target.officialWebsite,
+                    })
+                    .then((res) => {
+                      const updated: BusinessDiscoveryItem = {
+                        ...target,
+                        websiteStatus: res.websiteStatus,
+                        officialWebsite: res.officialWebsite,
+                        evidence: res.evidence,
+                      };
+                      setEvidenceItem(updated);
+                      setItems((prev) => prev.map((row) => (row.id === target.id ? updated : row)));
+                      pushToast({
+                        variant: 'success',
+                        title: 'Website verification refreshed',
+                      });
+                    })
+                    .catch((err: unknown) => {
+                      if (err instanceof NormalizedApiError && err.code === 'UNAUTHORIZED') {
+                        setAuthModalOpen(true);
+                      }
+                      pushToast({
+                        variant: 'error',
+                        title: 'Re-check failed',
+                        description:
+                          err instanceof Error ? err.message : 'Unable to reach verifier API.',
+                      });
+                    });
+                }}
+              >
+                Re-check website
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => setEvidenceItem(null)}>
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {evidenceItem && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center justify-between">
+              <StatusPill kind="website" status={evidenceItem.websiteStatus} />
+              <span className="text-xs text-text-muted">
+                Checked {formatDateTime(evidenceItem.evidence.checkedAt)}
+              </span>
+            </div>
+            <div className="rounded-xl border border-border bg-canvas p-4 space-y-2 text-xs">
+              <p>
+                <strong className="text-text">Result reason: </strong>
+                <span className="text-text-muted">{evidenceItem.evidence.reason}</span>
+              </p>
+              <p>
+                <strong className="text-text">Checked URL: </strong>
+                <span className="text-text-muted">
+                  {evidenceItem.evidence.checkedUrl ?? 'None returned by provider'}
+                </span>
+              </p>
+              <p>
+                <strong className="text-text">Directory denylist matched: </strong>
+                <span className="text-text-muted">
+                  {evidenceItem.evidence.denylistMatched
+                    ? 'Yes (social/directory URL rejected)'
+                    : 'No'}
+                </span>
+              </p>
+              <p>
+                <strong className="text-text">HTTP status: </strong>
+                <span className="text-text-muted">
+                  {evidenceItem.evidence.httpStatus ?? 'Not probed yet'}
+                </span>
+              </p>
+              <p>
+                <strong className="text-text">Sources checked: </strong>
+                <span className="text-text-muted">
+                  {evidenceItem.evidence.sourcesChecked.join(', ')}
+                </span>
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={addToListModalOpen}
+        onClose={() => setAddToListModalOpen(false)}
+        title="Save leads to list"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAddToListModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={saveLeadsMutation.isPending}
+              disabled={savedLists.length === 0 || !targetListId}
+              onClick={() => {
+                const list = savedLists.find((l) => l.id === targetListId);
+                void handleAddSelectedToLeads(targetListId, list?.name);
+              }}
+            >
+              Save to list
+            </Button>
+          </>
+        }
+      >
+        <Select
+          label="Choose saved list"
+          value={targetListId}
+          placeholder={
+            savedLists.length === 0 ? 'Create a list in My Leads first' : 'Select a list'
+          }
+          onChange={(e) => setTargetListId(e.target.value)}
+          options={savedLists.map((l) => ({
+            value: l.id,
+            label: `${l.name} (${l.leadCount} leads)`,
+          }))}
+        />
+      </Modal>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={() => {
+          setApiError(null);
+          void quotaQuery.refetch();
+        }}
+      />
+    </div>
+  );
+}
