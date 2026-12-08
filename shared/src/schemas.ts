@@ -20,12 +20,14 @@ export const ApiErrorSchema = z.object({
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
-export function createApiResponseSchema<T extends z.ZodTypeAny>(dataSchema: T) {
+export function createApiResponseSchema<T extends z.ZodTypeAny>(
+  dataSchema: T,
+): z.ZodType<ApiResponse<z.infer<T>>> {
   return z.object({
     success: z.boolean(),
     data: dataSchema.nullable(),
     error: ApiErrorSchema.nullable(),
-  });
+  }) as unknown as z.ZodType<ApiResponse<z.infer<T>>>;
 }
 
 export interface ApiResponse<T> {
