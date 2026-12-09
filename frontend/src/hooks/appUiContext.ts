@@ -8,10 +8,9 @@ export interface AppUiContextValue {
   setViewState: (state: DevViewState) => void;
   theme: ThemeMode;
   toggleTheme: () => void;
-  globalSearchQuery: string;
-  setGlobalSearchQuery: (q: string) => void;
-  awaitingApprovalBadgeCount: number;
-  setAwaitingApprovalBadgeCount: (count: number) => void;
+  /** Live count pushed by Message Studio; `null` until Studio has loaded (shell falls back to the dashboard summary). */
+  awaitingApprovalBadgeCount: number | null;
+  setAwaitingApprovalBadgeCount: (count: number | null) => void;
   isOnline: boolean;
 }
 

@@ -26,13 +26,17 @@ export function useStudioDataset() {
   return useQuery({
     queryKey: ['studio-dataset'],
     queryFn: fetchStudioDatasetApi,
-    retry: false,
   });
 }
 
 export function useStudioMutations() {
   const qc = useQueryClient();
-  const invalidate = () => void qc.invalidateQueries({ queryKey: ['studio-dataset'] });
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['studio-dataset'] });
+    // Drafting / approving changes lead statuses and the shell's approval badge.
+    void qc.invalidateQueries({ queryKey: ['leads'] });
+    void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+  };
 
   const generateOne = useMutation({
     mutationFn: (payload: GenerateMessageRequest): Promise<MessageDraft> =>

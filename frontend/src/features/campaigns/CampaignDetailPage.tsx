@@ -96,7 +96,7 @@ export function CampaignDetailPage() {
         title="Campaign not found"
         description="This campaign may have been removed or the URL is invalid."
         actionLabel="Back to Campaigns"
-        onAction={() => navigate('/campaigns')}
+        onAction={() => void navigate('/campaigns')}
       />
     );
   }

@@ -30,7 +30,8 @@ export function Pagination({
   }
 
   return (
-    <div
+    <nav
+      aria-label="Pagination"
       className={cn(
         'flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted',
         className,
@@ -64,8 +65,9 @@ export function Pagination({
                 type="button"
                 onClick={() => onPageChange(p)}
                 aria-current={p === safePage ? 'page' : undefined}
+                aria-label={`Page ${p}`}
                 className={cn(
-                  'h-8 min-w-[32px] rounded-lg px-2 text-xs font-medium tabular-nums transition-colors duration-fast',
+                  'h-10 min-w-[40px] rounded-lg px-2 text-xs font-medium tabular-nums transition-colors duration-fast sm:h-8 sm:min-w-[32px]',
                   p === safePage
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-surface border border-border text-text hover:bg-surface-subtle',
@@ -88,6 +90,6 @@ export function Pagination({
           Next
         </Button>
       </div>
-    </div>
+    </nav>
   );
 }

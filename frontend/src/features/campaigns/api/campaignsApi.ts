@@ -16,7 +16,6 @@ export function useCampaigns() {
   return useQuery({
     queryKey: ['campaigns-list'],
     queryFn: fetchCampaignsApi,
-    retry: false,
   });
 }
 
@@ -25,7 +24,6 @@ export function useCampaignDetail(id: string | undefined) {
     queryKey: ['campaign-detail', id],
     queryFn: () => fetchCampaignByIdApi(id ?? ''),
     enabled: Boolean(id),
-    retry: false,
   });
 }
 

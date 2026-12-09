@@ -1,9 +1,12 @@
 import type { FilterQuery } from 'mongoose';
+import { LEAD_SELECT_ALL_LIMIT } from '@lead-finder/shared';
 import type {
   AuthUser,
   BulkLeadActionRequest,
   CreateSavedListRequest,
   Lead,
+  LeadFacets,
+  LeadIdsResponse,
   LeadQuery,
   LeadsPaginatedResponse,
   RecordConsentRequest,
@@ -52,8 +55,10 @@ function mapLeadDocToDto(doc: LeadDocumentAttrs & { _id: unknown }): Lead {
   };
 }
 
+type LeadFilterInput = Omit<LeadQuery, 'page' | 'pageSize'>;
+
 export class LeadService {
-  public async listLeads(auth: AuthUser, query: LeadQuery): Promise<LeadsPaginatedResponse> {
+  private buildLeadFilter(auth: AuthUser, query: LeadFilterInput): FilterQuery<LeadDocumentAttrs> {
     const filter: FilterQuery<LeadDocumentAttrs> = {
       userId: auth.userId,
       workspaceId: auth.workspaceId,
@@ -82,7 +87,11 @@ export class LeadService {
       const regex = new RegExp(escaped, 'i');
       filter.$or = [{ name: regex }, { city: regex }, { category: regex }, { phone: regex }];
     }
+    return filter;
+  }
 
+  public async listLeads(auth: AuthUser, query: LeadQuery): Promise<LeadsPaginatedResponse> {
+    const filter = this.buildLeadFilter(auth, query);
     const skip = (query.page - 1) * query.pageSize;
     const [docs, total] = await Promise.all([
       LeadModel.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(query.pageSize).lean(),
@@ -95,6 +104,37 @@ export class LeadService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /** IDs of every lead matching the filter (capped), for "select all matching". */
+  public async listLeadIds(auth: AuthUser, query: LeadFilterInput): Promise<LeadIdsResponse> {
+    const filter = this.buildLeadFilter(auth, query);
+    const [docs, total] = await Promise.all([
+      LeadModel.find(filter, { _id: 1 })
+        .sort({ updatedAt: -1 })
+        .limit(LEAD_SELECT_ALL_LIMIT)
+        .lean(),
+      LeadModel.countDocuments(filter),
+    ]);
+    return {
+      ids: docs.map((d) => String(d._id)),
+      total,
+      truncated: total > docs.length,
+    };
+  }
+
+  /** Distinct cities/categories across the workspace, so filters are not limited to one page. */
+  public async getFacets(auth: AuthUser): Promise<LeadFacets> {
+    const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
+    const [cities, categories] = await Promise.all([
+      LeadModel.distinct('city', scope),
+      LeadModel.distinct('category', scope),
+    ]);
+    const clean = (values: unknown[]) =>
+      values
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .sort((a, b) => a.localeCompare(b));
+    return { cities: clean(cities), categories: clean(categories) };
   }
 
   public async getLeadById(auth: AuthUser, leadId: string): Promise<Lead> {
@@ -295,40 +335,58 @@ export class LeadService {
       workspaceId: auth.workspaceId,
     });
 
-    let updatedCount = 0;
-    let skippedCount = 0;
+    const eligibleDocs = docs.filter(
+      (doc) =>
+        doc.leadStatus !== targetStatus && isValidLeadStatusTransition(doc.leadStatus, targetStatus),
+    );
+    const updatedCount = eligibleDocs.length;
+    // Leads that were requested but not found count as skipped too.
+    const skippedCount = payload.leadIds.length - updatedCount;
+    const nowIso = new Date().toISOString();
+    const isOptOut = targetStatus === 'Opted Out';
 
-    for (const doc of docs) {
-      if (
-        doc.leadStatus === targetStatus ||
-        !isValidLeadStatusTransition(doc.leadStatus, targetStatus)
-      ) {
-        skippedCount += 1;
-        continue;
-      }
-      const prevStatus = doc.leadStatus;
-      doc.statusHistory.push({
-        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        fromStatus: prevStatus,
-        toStatus: targetStatus,
-        changedAt: new Date().toISOString(),
-        changedBy: auth.name,
-        note: 'Bulk status update',
-      });
-      doc.leadStatus = targetStatus;
-      if (targetStatus === 'Opted Out') {
-        doc.eligibility = 'OPTED_OUT';
-        doc.consentHistory.push({
-          id: `con-${Date.now()}`,
-          basis: doc.consentBasis,
-          recordedAt: new Date().toISOString(),
-          recordedBy: auth.name,
-          note: 'Bulk Opted Out',
-          action: 'opt_out',
+    // Saves are independent per document, so run them concurrently instead of one round-trip at a time.
+    await Promise.all(
+      eligibleDocs.map((doc, idx) => {
+        const prevStatus = doc.leadStatus;
+        doc.statusHistory.push({
+          id: `st-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          fromStatus: prevStatus,
+          toStatus: targetStatus,
+          changedAt: nowIso,
+          changedBy: auth.name,
+          note: 'Bulk status update',
         });
-      }
-      await doc.save();
-      updatedCount += 1;
+        doc.leadStatus = targetStatus;
+        if (isOptOut) {
+          doc.eligibility = 'OPTED_OUT';
+          doc.consentHistory.push({
+            id: `con-${Date.now()}-${idx}`,
+            basis: doc.consentBasis,
+            recordedAt: nowIso,
+            recordedBy: auth.name,
+            note: 'Bulk Opted Out',
+            action: 'opt_out',
+          });
+        }
+        return doc.save();
+      }),
+    );
+
+    // Opt-outs must land in the consent ledger exactly like single opt-outs do.
+    if (isOptOut && eligibleDocs.length > 0) {
+      await ConsentModel.insertMany(
+        eligibleDocs.map((doc) => ({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          leadId: String(doc._id),
+          normalizedPhone: doc.normalizedPhone,
+          action: 'opt_out' as const,
+          basis: doc.consentBasis,
+          note: 'Bulk opt-out',
+          recordedBy: auth.name,
+        })),
+      );
     }
 
     if (updatedCount > 0) {
@@ -355,6 +413,17 @@ export class LeadService {
       userId: auth.userId,
       workspaceId: auth.workspaceId,
     });
+    if (res.deletedCount > 0) {
+      await AuditLogModel.create({
+        userId: auth.userId,
+        workspaceId: auth.workspaceId,
+        action: 'lead.deleted',
+        targetType: 'lead',
+        targetId: auth.workspaceId,
+        summary: `Bulk deleted ${res.deletedCount} lead(s)`,
+        metadata: { deletedCount: res.deletedCount },
+      });
+    }
     return { deletedCount: res.deletedCount };
   }
 

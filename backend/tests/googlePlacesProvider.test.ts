@@ -22,7 +22,7 @@ describe('GooglePlacesProvider', () => {
         page: 1,
         pageSize: 12,
       }),
-    ).rejects.toThrowError(AppError);
+    ).rejects.toThrow(AppError);
   });
 
   it('fetches paginated Google Places results and runs live website verification', async () => {

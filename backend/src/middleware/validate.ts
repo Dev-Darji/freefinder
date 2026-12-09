@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 import { AppError } from './errorHandler.js';
 
-export function validateBody(schema: z.ZodType<unknown>) {
+export function validateBody(schema: z.ZodType) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -17,7 +17,7 @@ export function validateBody(schema: z.ZodType<unknown>) {
   };
 }
 
-export function validateQuery(schema: z.ZodType<unknown>) {
+export function validateQuery(schema: z.ZodType) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const parsed = schema.safeParse(req.query);
     if (!parsed.success) {

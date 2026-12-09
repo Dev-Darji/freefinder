@@ -24,6 +24,5 @@ export function useAnalyticsOverview(params: {
   return useQuery({
     queryKey: ['analytics-overview', params],
     queryFn: () => fetchAnalyticsOverviewApi(params),
-    retry: false,
   });
 }

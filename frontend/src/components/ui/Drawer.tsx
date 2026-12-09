@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useOverlay } from '@/hooks/useOverlay';
 import { cn } from '@/lib/cn';
-import { platform } from '@/platform';
 
 export interface DrawerProps {
   open: boolean;
@@ -30,27 +30,7 @@ export function Drawer({
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const prevActive = platform.dom.getActiveElement();
-    platform.dom.focusElement(panelRef.current);
-    platform.dom.setBodyScrollLock(true);
-
-    const unsubKey = platform.dom.subscribeKeydown((e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    });
-
-    return () => {
-      unsubKey();
-      platform.dom.setBodyScrollLock(false);
-      if (prevActive instanceof HTMLElement) {
-        platform.dom.focusElement(prevActive);
-      }
-    };
-  }, [open, onClose]);
+  useOverlay({ open, onClose, containerRef: panelRef });
 
   if (!open) return null;
 
@@ -69,7 +49,7 @@ export function Drawer({
       aria-labelledby={titleId}
     >
       <div
-        className="fixed inset-0 bg-text/35 backdrop-blur-[1px] transition-opacity duration-normal"
+        className="fixed inset-0 bg-text/35 backdrop-blur-[1px] animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -79,8 +59,8 @@ export function Drawer({
         className={cn(
           'relative z-10 flex w-full flex-col border-border bg-surface shadow-popover focus:outline-none',
           isBottomSheetOnMobile
-            ? 'max-h-[88dvh] rounded-t-2xl border-t pb-safe sm:h-[100dvh] sm:max-h-[100dvh] sm:rounded-none sm:border-t-0 sm:border-l sm:pb-0'
-            : 'h-[100dvh] border-l pt-safe pb-safe sm:pt-0 sm:pb-0',
+            ? 'max-h-[88dvh] rounded-t-2xl border-t pb-safe animate-slide-up sm:h-[100dvh] sm:max-h-[100dvh] sm:rounded-none sm:border-t-0 sm:border-l sm:pb-0 sm:animate-slide-in-right'
+            : 'h-[100dvh] border-l pt-safe pb-safe animate-slide-in-right sm:pt-0 sm:pb-0',
           widthClassName,
         )}
       >

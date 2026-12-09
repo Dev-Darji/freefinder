@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -16,18 +16,6 @@ import {
   Star,
 } from 'lucide-react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   Button,
   Card,
   CardContent,
@@ -43,23 +31,22 @@ import { AuthModal } from '@/features/auth/components/AuthModal';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { formatRelativeTime } from '@/lib/formatters';
-import { LEAD_STATUS_MAP } from '@/lib/statusMap';
 import { useAppUi } from '@/hooks/useAppUi';
-import { useChartPalette } from '@/hooks/useChartPalette';
 import { useDashboardSummary } from './api/dashboardApi';
+
+// Charts pull in Recharts (~400 kB); load them separately so KPIs show first.
+const LeadFunnelChart = lazy(() =>
+  import('./components/DashboardCharts').then((m) => ({ default: m.LeadFunnelChart })),
+);
+const LeadStatusDonut = lazy(() =>
+  import('./components/DashboardCharts').then((m) => ({ default: m.LeadStatusDonut })),
+);
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { viewState, setViewState, setAwaitingApprovalBadgeCount } = useAppUi();
-  const palette = useChartPalette();
+  const { viewState, setViewState } = useAppUi();
   const { data, isLoading, isError, error: queryError, refetch } = useDashboardSummary();
   const [authOpen, setAuthOpen] = useState(false);
-
-  useEffect(() => {
-    if (data) {
-      setAwaitingApprovalBadgeCount(data.awaitingApprovalCount);
-    }
-  }, [data, setAwaitingApprovalBadgeCount]);
 
   const loading = viewState === 'loading' || isLoading;
   const isAuthError =
@@ -129,14 +116,14 @@ export function DashboardPage() {
               <Button
                 variant="secondary"
                 leftIcon={<Megaphone className="h-4 w-4" />}
-                onClick={() => navigate('/campaigns?create=1')}
+                onClick={() => void navigate('/campaigns?create=1')}
               >
                 Create campaign
               </Button>
               <Button
                 variant="primary"
                 leftIcon={<Compass className="h-4 w-4" />}
-                onClick={() => navigate('/discover')}
+                onClick={() => void navigate('/discover')}
               >
                 Find businesses
               </Button>
@@ -161,11 +148,14 @@ export function DashboardPage() {
                   Verify your Google Places, Gemini, and official WhatsApp Cloud API credentials.
                 </p>
               </div>
-              <Link to="/settings" className="mt-4">
-                <Button variant="secondary" size="sm">
-                  Open Settings
-                </Button>
-              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-4 self-start"
+                onClick={() => void navigate('/settings')}
+              >
+                Open Settings
+              </Button>
             </div>
 
             <div className="flex flex-col justify-between rounded-xl border border-border bg-canvas p-5">
@@ -179,11 +169,14 @@ export function DashboardPage() {
                   website.
                 </p>
               </div>
-              <Link to="/discover" className="mt-4">
-                <Button variant="primary" size="sm">
-                  Find businesses
-                </Button>
-              </Link>
+              <Button
+                variant="primary"
+                size="sm"
+                className="mt-4 self-start"
+                onClick={() => void navigate('/discover')}
+              >
+                Find businesses
+              </Button>
             </div>
 
             <div className="flex flex-col justify-between rounded-xl border border-border bg-canvas p-5">
@@ -198,11 +191,14 @@ export function DashboardPage() {
                   Edit proposals in English, Hindi, or Gujarati and approve them before any send.
                 </p>
               </div>
-              <Link to="/studio" className="mt-4">
-                <Button variant="secondary" size="sm">
-                  Open Message Studio
-                </Button>
-              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-4 self-start"
+                onClick={() => void navigate('/studio')}
+              >
+                Open Message Studio
+              </Button>
             </div>
           </div>
         </Card>
@@ -244,19 +240,19 @@ export function DashboardPage() {
       label: 'Verified',
       value: stats?.verified,
       icon: <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
-      to: '/leads',
+      to: '/leads?status=Verified',
     },
     {
       label: 'With website',
       value: stats?.withWebsites,
       icon: <Globe className="h-3.5 w-3.5 text-text-muted" aria-hidden="true" />,
-      to: '/leads',
+      to: '/leads?website=WEBSITE_AVAILABLE',
     },
     {
       label: 'Selected',
       value: stats?.selected,
       icon: <ListChecks className="h-3.5 w-3.5 text-primary" aria-hidden="true" />,
-      to: '/leads',
+      to: '/leads?status=Selected',
     },
     {
       label: 'Drafts created',
@@ -268,7 +264,7 @@ export function DashboardPage() {
       label: 'Converted',
       value: stats?.converted,
       icon: <Award className="h-3.5 w-3.5 text-success" aria-hidden="true" />,
-      to: '/analytics',
+      to: '/leads?status=Converted',
     },
   ];
 
@@ -284,14 +280,14 @@ export function DashboardPage() {
             <Button
               variant="secondary"
               leftIcon={<Megaphone className="h-4 w-4" />}
-              onClick={() => navigate('/campaigns?create=1')}
+              onClick={() => void navigate('/campaigns?create=1')}
             >
               Create campaign
             </Button>
             <Button
               variant="primary"
               leftIcon={<Compass className="h-4 w-4" />}
-              onClick={() => navigate('/discover')}
+              onClick={() => void navigate('/discover')}
             >
               Find businesses
             </Button>
@@ -335,7 +331,7 @@ export function DashboardPage() {
                 <Skeleton className="h-6 w-12" />
               ) : (
                 <span className="text-lg font-semibold tracking-tight text-text tabular-nums">
-                  {(metric.value ?? 0).toLocaleString()}
+                  {metric.value === undefined ? '—' : metric.value.toLocaleString()}
                 </span>
               )}
             </Link>
@@ -358,33 +354,9 @@ export function DashboardPage() {
             {loading ? (
               <Skeleton className="h-64 w-full" />
             ) : (
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data?.funnel ?? []}
-                    margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke={palette.border} vertical={false} />
-                    <XAxis dataKey="stage" tick={{ fill: palette.textMuted, fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tick={{ fill: palette.textMuted, fontSize: 12 }} />
-                    <RechartsTooltip
-                      contentStyle={{
-                        backgroundColor: palette.surface,
-                        borderColor: palette.border,
-                        borderRadius: '10px',
-                        color: palette.text,
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Bar
-                      dataKey="count"
-                      name="Leads"
-                      fill={palette.primary}
-                      radius={[6, 6, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                <LeadFunnelChart data={data?.funnel ?? []} />
+              </Suspense>
             )}
           </CardContent>
         </Card>
@@ -401,36 +373,9 @@ export function DashboardPage() {
               <Skeleton className="h-64 w-full" />
             ) : (
               <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={data?.statusSummary ?? []}
-                        dataKey="count"
-                        nameKey="status"
-                        innerRadius={52}
-                        outerRadius={82}
-                        paddingAngle={2}
-                      >
-                        {(data?.statusSummary ?? []).map((entry) => (
-                          <Cell
-                            key={entry.status}
-                            fill={palette.getVar(LEAD_STATUS_MAP[entry.status].chartCssVar)}
-                          />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip
-                        contentStyle={{
-                          backgroundColor: palette.surface,
-                          borderColor: palette.border,
-                          borderRadius: '10px',
-                          color: palette.text,
-                          fontSize: '12px',
-                        }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
+                <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+                  <LeadStatusDonut data={data?.statusSummary ?? []} />
+                </Suspense>
 
                 <ul className="space-y-1.5 text-xs max-h-56 overflow-y-auto pr-1">
                   {(data?.statusSummary ?? []).map((item) => {
@@ -497,7 +442,7 @@ export function DashboardPage() {
                       size="sm"
                       leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                       onClick={() =>
-                        navigate(
+                        void navigate(
                           `/discover?city=${encodeURIComponent(sr.city)}&category=${encodeURIComponent(sr.category)}&radius=${sr.radiusKm}`,
                         )
                       }

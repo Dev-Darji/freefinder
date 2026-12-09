@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useOverlay } from '@/hooks/useOverlay';
 import { cn } from '@/lib/cn';
-import { platform } from '@/platform';
 import { Button } from './Button';
 import { Input } from './Input';
 
@@ -36,27 +36,7 @@ export function Modal({
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const prevActive = platform.dom.getActiveElement();
-    platform.dom.focusElement(dialogRef.current);
-    platform.dom.setBodyScrollLock(true);
-
-    const unsubKey = platform.dom.subscribeKeydown((e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    });
-
-    return () => {
-      unsubKey();
-      platform.dom.setBodyScrollLock(false);
-      if (prevActive instanceof HTMLElement) {
-        platform.dom.focusElement(prevActive);
-      }
-    };
-  }, [open, onClose]);
+  useOverlay({ open, onClose, containerRef: dialogRef });
 
   if (!open) return null;
 
@@ -69,7 +49,7 @@ export function Modal({
       aria-describedby={description ? descId : undefined}
     >
       <div
-        className="fixed inset-0 bg-text/40 backdrop-blur-[1px] transition-opacity duration-fast"
+        className="fixed inset-0 bg-text/40 backdrop-blur-[1px] animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -78,13 +58,14 @@ export function Modal({
         tabIndex={-1}
         className={cn(
           'relative z-10 flex h-[100dvh] w-full flex-col border-0 bg-surface shadow-popover focus:outline-none',
+          'animate-slide-up sm:animate-scale-in',
           'sm:h-auto sm:max-h-[90dvh] sm:rounded-xl sm:border sm:border-border',
           'pt-safe pb-safe sm:pt-0 sm:pb-0',
           SIZE_CLASSES[size],
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-          <div>
+          <div className="min-w-0">
             <h2 id={titleId} className="text-base font-semibold text-text">
               {title}
             </h2>
@@ -183,6 +164,10 @@ export function ConfirmDialog({
             label={`Type "${requireConfirmText}" to confirm`}
             value={typedText}
             onChange={(e) => setTypedText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && canConfirm && !loading) onConfirm();
+            }}
+            autoComplete="off"
             placeholder={requireConfirmText}
             autoFocus
           />

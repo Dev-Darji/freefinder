@@ -99,7 +99,7 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
         language: 'Hindi',
         tone: 'Professional',
       }),
-    ).rejects.toThrowError(AppError);
+    ).rejects.toThrow(AppError);
   });
 
   it('renders multilingual fallback templates cleanly with STOP line', () => {

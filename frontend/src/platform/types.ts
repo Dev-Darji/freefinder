@@ -43,8 +43,14 @@ export interface PlatformAdapter {
   };
   dom: {
     applyTheme(theme: 'light' | 'dark'): void;
+    prefersDarkColorScheme(): boolean;
     getCssVar(name: string): string;
+    /** Reference-counted: nested overlays each lock, and the body unlocks after the last one releases. */
     setBodyScrollLock(locked: boolean): void;
+    setDocumentTitle(title: string): void;
+    scrollToTop(): void;
+    /** Run low-priority work when the main thread is idle (falls back to a timeout). */
+    runWhenIdle(callback: () => void): UnsubscribeFn;
     registerBeforeUnload(isDirty: () => boolean): UnsubscribeFn;
     getViewportWidth(): number;
     subscribeResize(callback: (width: number) => void): UnsubscribeFn;

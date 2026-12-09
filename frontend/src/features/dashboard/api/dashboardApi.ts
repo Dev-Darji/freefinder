@@ -11,6 +11,5 @@ export function useDashboardSummary() {
   return useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: fetchDashboardSummary,
-    retry: false,
   });
 }

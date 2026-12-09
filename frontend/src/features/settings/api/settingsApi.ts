@@ -12,7 +12,6 @@ export function useAppSettings() {
   return useQuery({
     queryKey: ['app-settings'],
     queryFn: fetchAppSettingsApi,
-    retry: false,
   });
 }
 

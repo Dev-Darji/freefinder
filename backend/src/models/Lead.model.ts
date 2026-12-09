@@ -160,6 +160,10 @@ const leadSchema = new Schema<LeadDocumentAttrs>(
 leadSchema.index({ userId: 1, workspaceId: 1, placeId: 1 }, { unique: true });
 leadSchema.index({ userId: 1, workspaceId: 1, normalizedPhone: 1, normalizedName: 1 });
 leadSchema.index({ userId: 1, workspaceId: 1, city: 1, category: 1, leadStatus: 1 });
+// Default My Leads listing sorts by most recently updated; avoids an in-memory sort.
+leadSchema.index({ userId: 1, workspaceId: 1, updatedAt: -1 });
+// Saved-list filter and per-list counts.
+leadSchema.index({ userId: 1, workspaceId: 1, listIds: 1 });
 
 export const LeadModel: Model<LeadDocumentAttrs> = mongoose.modelNames().includes('Lead')
   ? mongoose.model<LeadDocumentAttrs>('Lead')

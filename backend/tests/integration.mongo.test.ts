@@ -20,6 +20,7 @@ import type {
 } from '@lead-finder/shared';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { ConsentModel } from '../src/models/Consent.model.js';
 import { resolveWorkspaceCredentials } from '../src/services/settings/settings.service.js';
 
 function makeDiscoveryItem(index: number, phone: string | null): BusinessDiscoveryItem {
@@ -313,5 +314,63 @@ describe('End-to-end API + MongoDB integration suite', () => {
     const optedOutLead = (optedOutLeadRes.body as { data: Lead }).data;
     expect(optedOutLead.leadStatus).toBe('Opted Out');
     expect(optedOutLead.eligibility).toBe('OPTED_OUT');
+  });
+
+  it('serves lead facets, select-all IDs and server pagination, and records bulk opt-outs in the consent ledger', async () => {
+    const app = createApp();
+    const agent = request.agent(app);
+    const loginRes = await agent.post('/api/auth/login').send({
+      email: env.WORKSPACE_ADMIN_EMAIL,
+      password: env.WORKSPACE_ADMIN_PASSWORD,
+    });
+    const bearer = (loginRes.body as { data: AuthSessionResponse }).data.tokens.accessToken;
+    const auth = { Authorization: `Bearer ${bearer}` };
+
+    const items = [201, 202, 203].map((i) => ({
+      ...makeDiscoveryItem(i, `+91 98250 2${i}00`),
+      city: 'Ahmedabad',
+    }));
+    const saveRes = await agent.post('/api/discovery/save-leads').set(auth).send({ items });
+    expect(saveRes.status).toBe(201);
+
+    // Facets list every city in the workspace, independent of pagination.
+    const facetsRes = await agent.get('/api/leads/facets').set(auth);
+    expect(facetsRes.status).toBe(200);
+    const facets = (facetsRes.body as { data: { cities: string[]; categories: string[] } }).data;
+    expect(facets.cities).toContain('Ahmedabad');
+    expect(facets.categories).toContain('Restaurants');
+
+    // Server-side pagination returns distinct pages.
+    const page1 = await agent.get('/api/leads?city=Ahmedabad&page=1&pageSize=2').set(auth);
+    const page2 = await agent.get('/api/leads?city=Ahmedabad&page=2&pageSize=2').set(auth);
+    const p1 = (page1.body as { data: LeadsPaginatedResponse }).data;
+    const p2 = (page2.body as { data: LeadsPaginatedResponse }).data;
+    expect(p1.total).toBe(3);
+    expect(p1.items).toHaveLength(2);
+    expect(p2.items).toHaveLength(1);
+    expect(p1.items.map((l) => l.id)).not.toContain(p2.items[0]?.id);
+
+    // "Select all matching" returns every matching ID, not just one page.
+    const idsRes = await agent.get('/api/leads/ids?city=Ahmedabad').set(auth);
+    expect(idsRes.status).toBe(200);
+    const idsData = (idsRes.body as { data: { ids: string[]; total: number; truncated: boolean } })
+      .data;
+    expect(idsData.ids).toHaveLength(3);
+    expect(idsData.total).toBe(3);
+    expect(idsData.truncated).toBe(false);
+
+    // Bulk opt-out must write the consent ledger, same as a single opt-out.
+    const ledgerBefore = await ConsentModel.countDocuments({ action: 'opt_out' });
+    const bulkRes = await agent
+      .post('/api/leads/bulk/status')
+      .set(auth)
+      .send({ leadIds: idsData.ids, leadStatus: 'Opted Out' });
+    expect(bulkRes.status).toBe(200);
+    expect((bulkRes.body as { data: { updatedCount: number } }).data.updatedCount).toBe(3);
+    const ledgerAfter = await ConsentModel.countDocuments({ action: 'opt_out' });
+    expect(ledgerAfter - ledgerBefore).toBe(3);
+
+    const optedOut = await agent.get('/api/leads?city=Ahmedabad&eligibility=OPTED_OUT').set(auth);
+    expect((optedOut.body as { data: LeadsPaginatedResponse }).data.total).toBe(3);
   });
 });

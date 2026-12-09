@@ -50,7 +50,18 @@ export function clearSessionTokens(): void {
   platform.storage.remove(REFRESH_TOKEN_KEY);
 }
 
-async function tryRefreshTokens(): Promise<boolean> {
+// Several queries can 401 at once; share one refresh so a rotated refresh token
+// is not reused by a second concurrent request (which would sign the user out).
+let refreshInFlight: Promise<boolean> | null = null;
+
+function tryRefreshTokens(): Promise<boolean> {
+  refreshInFlight ??= performTokenRefresh().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function performTokenRefresh(): Promise<boolean> {
   const refreshToken = platform.storage.get(REFRESH_TOKEN_KEY);
   if (!refreshToken) return false;
 
@@ -74,7 +85,7 @@ async function tryRefreshTokens(): Promise<boolean> {
   }
 }
 
-export async function apiRequest<T extends z.ZodTypeAny>(
+export async function apiRequest<T extends z.ZodType>(
   path: string,
   dataSchema: T,
   options?: RequestInit,
@@ -89,11 +100,24 @@ export async function apiRequest<T extends z.ZodTypeAny>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(buildApiUrl(path), {
-    credentials: 'include',
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(path), {
+      credentials: 'include',
+      ...options,
+      headers,
+    });
+  } catch (err) {
+    // Let TanStack Query / callers see cancellations as aborts, not failures.
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new NormalizedApiError({
+      code: 'NETWORK_ERROR',
+      message: platform.network.isOnline()
+        ? 'Could not reach the server. Check that the API is running and try again.'
+        : 'You appear to be offline. Reconnect and try again.',
+      details: err instanceof Error ? err.message : undefined,
+    });
+  }
 
   if (
     response.status === 401 &&
@@ -108,7 +132,19 @@ export async function apiRequest<T extends z.ZodTypeAny>(
     notifyUnauthorized();
   }
 
-  const rawJson: unknown = await response.json();
+  let rawJson: unknown;
+  try {
+    rawJson = await response.json();
+  } catch {
+    // Proxies and gateways return HTML/plain text on 502/504 etc.
+    throw new NormalizedApiError({
+      code: `HTTP_${response.status}`,
+      message:
+        response.status >= 500
+          ? 'The server is temporarily unavailable. Please try again shortly.'
+          : 'Server returned an unreadable response.',
+    });
+  }
   const envelopeSchema = createApiResponseSchema(dataSchema);
   const parsed = envelopeSchema.safeParse(rawJson);
 
@@ -130,6 +166,24 @@ export async function apiRequest<T extends z.ZodTypeAny>(
   }
 
   return parsed.data.data;
+}
+
+const NON_RETRYABLE_CODES = new Set([
+  'UNAUTHORIZED',
+  'SESSION_EXPIRED',
+  'FORBIDDEN',
+  'VALIDATION_ERROR',
+  'INVALID_RESPONSE_SHAPE',
+]);
+
+/** Retry only transient failures (network / 5xx), never auth or validation errors. */
+export function shouldRetryRequest(failureCount: number, error: unknown): boolean {
+  if (failureCount >= 2) return false;
+  if (!(error instanceof NormalizedApiError)) return false;
+  if (NON_RETRYABLE_CODES.has(error.code)) return false;
+  if (error.code === 'NETWORK_ERROR') return true;
+  const status = /^HTTP_(\d{3})$/.exec(error.code)?.[1];
+  return status !== undefined && Number(status) >= 500;
 }
 
 export function simulateMockDelay<T>(data: T, delayMs = 220): Promise<T> {

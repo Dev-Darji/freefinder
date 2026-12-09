@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
+  CheckSquare,
   ExternalLink,
   Filter,
   LayoutGrid,
@@ -17,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES } from '@lead-finder/shared';
-import type { BusinessDiscoveryItem, WebsiteStatus } from '@lead-finder/shared';
+import type { BusinessDiscoveryItem, DiscoverySearchResponse, WebsiteStatus } from '@lead-finder/shared';
 import {
   Badge,
   Button,
@@ -61,10 +64,34 @@ const SEARCH_STEPS = ['Finding businesses', 'Checking websites', 'Saving results
 
 const PAGE_SIZE = 12;
 
+/** Last search, kept in the query cache so results survive navigating away and back (cleared on sign-out). */
+const SESSION_KEY = ['discovery-session'] as const;
+interface DiscoverySession {
+  city: string;
+  category: string;
+  radiusKm: number;
+  websiteFilter: WebsiteFilterValue;
+  maxResults: MaxResultsValue;
+  searchId: string | null;
+  items: BusinessDiscoveryItem[];
+  totalFound: number;
+  currentPage: number;
+  hasMore: boolean;
+  deduplicatedCount: number;
+  savedPlaceIds: string[];
+}
+
 export function FindBusinessesPage() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { pushToast } = useToast();
   const { viewState, setViewState } = useAppUi();
+  const queryClient = useQueryClient();
+  // Restore the previous session unless the URL asks for a specific search ("Run again").
+  const [session] = useState<DiscoverySession | undefined>(() =>
+    searchParams.has('city') ? undefined : queryClient.getQueryData<DiscoverySession>(SESSION_KEY),
+  );
+  const cityListboxId = useId();
 
   const quotaQuery = useDiscoveryQuota();
   const savedListsQuery = useSavedListsQuery();
@@ -73,28 +100,32 @@ export function FindBusinessesPage() {
   const saveLeadsMutation = useSaveDiscoveredLeadsMutation();
   const verifyMutation = useVerifyWebsiteMutation();
 
-  const [city, setCity] = useState(() => searchParams.get('city') ?? 'Surat');
+  const [city, setCity] = useState(() => searchParams.get('city') ?? session?.city ?? 'Surat');
   const [citySuggestionsOpen, setCitySuggestionsOpen] = useState(false);
+  const [activeCityIdx, setActiveCityIdx] = useState(-1);
   const [category, setCategory] = useState<string>(
-    () => searchParams.get('category') ?? 'Restaurants',
+    () => searchParams.get('category') ?? session?.category ?? 'Restaurants',
   );
   const [radiusKm, setRadiusKm] = useState<number>(() => {
     const r = Number(searchParams.get('radius'));
-    return Number.isFinite(r) && r >= 1 && r <= 25 ? r : 10;
+    if (Number.isFinite(r) && r >= 1 && r <= 25) return r;
+    return session?.radiusKm ?? 10;
   });
-  const [websiteFilter, setWebsiteFilter] = useState<WebsiteFilterValue>('ALL');
-  const [maxResults, setMaxResults] = useState<MaxResultsValue>(25);
+  const [websiteFilter, setWebsiteFilter] = useState<WebsiteFilterValue>(
+    session?.websiteFilter ?? 'ALL',
+  );
+  const [maxResults, setMaxResults] = useState<MaxResultsValue>(session?.maxResults ?? 25);
 
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const [searchId, setSearchId] = useState<string | null>(null);
-  const [items, setItems] = useState<BusinessDiscoveryItem[]>([]);
-  const [totalFound, setTotalFound] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [deduplicatedCount, setDeduplicatedCount] = useState(0);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [searchId, setSearchId] = useState<string | null>(session?.searchId ?? null);
+  const [items, setItems] = useState<BusinessDiscoveryItem[]>(session?.items ?? []);
+  const [totalFound, setTotalFound] = useState(session?.totalFound ?? 0);
+  const [currentPage, setCurrentPage] = useState(session?.currentPage ?? 1);
+  const [hasMore, setHasMore] = useState(session?.hasMore ?? false);
+  const [deduplicatedCount, setDeduplicatedCount] = useState(session?.deduplicatedCount ?? 0);
+  const [hasSearched, setHasSearched] = useState(Boolean(session?.searchId));
   const [loadingMore, setLoadingMore] = useState(false);
   const [apiError, setApiError] = useState<{
     code: string;
@@ -104,21 +135,46 @@ export function FindBusinessesPage() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [savedPlaceIds, setSavedPlaceIds] = useState<Set<string>>(() => new Set());
+  const [savedPlaceIds, setSavedPlaceIds] = useState<Set<string>>(
+    () => new Set(session?.savedPlaceIds ?? []),
+  );
   const [evidenceItem, setEvidenceItem] = useState<BusinessDiscoveryItem | null>(null);
   const [addToListModalOpen, setAddToListModalOpen] = useState(false);
   const [targetListId, setTargetListId] = useState('');
 
   const [searchStepIdx, setSearchStepIdx] = useState(0);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
       if (stepTimerRef.current !== null) {
         globalThis.clearInterval(stepTimerRef.current);
       }
+      searchAbortRef.current?.abort();
     };
   }, []);
+
+  // Persist the latest results so returning to this page does not lose them.
+  useEffect(() => {
+    if (!searchId) return;
+    queryClient.setQueryData<DiscoverySession>(SESSION_KEY, {
+      city,
+      category,
+      radiusKm,
+      websiteFilter,
+      maxResults,
+      searchId,
+      items,
+      totalFound,
+      currentPage,
+      hasMore,
+      deduplicatedCount,
+      savedPlaceIds: Array.from(savedPlaceIds),
+    });
+    // Filters are saved alongside results, but only a new result set should trigger a save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryClient, searchId, items, totalFound, currentPage, hasMore, deduplicatedCount, savedPlaceIds]);
 
   const runSearch = async () => {
     if (!city.trim()) {
@@ -127,9 +183,14 @@ export function FindBusinessesPage() {
     }
 
     setMobileFiltersOpen(false);
+    setCitySuggestionsOpen(false);
     setApiError(null);
     setSearchStepIdx(0);
     setSelectedIds(new Set());
+
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
 
     if (stepTimerRef.current !== null) {
       globalThis.clearInterval(stepTimerRef.current);
@@ -140,14 +201,17 @@ export function FindBusinessesPage() {
     stepTimerRef.current = activeTimerId;
 
     try {
-      const response = await searchMutation.mutateAsync({
-        city: city.trim(),
-        category,
-        radiusKm,
-        websiteStatus: websiteFilter,
-        maxResults,
-        page: 1,
-        pageSize: PAGE_SIZE,
+      const response: DiscoverySearchResponse = await searchMutation.mutateAsync({
+        request: {
+          city: city.trim(),
+          category,
+          radiusKm,
+          websiteStatus: websiteFilter,
+          maxResults,
+          page: 1,
+          pageSize: PAGE_SIZE,
+        },
+        signal: controller.signal,
       });
 
       setSearchId(response.searchId);
@@ -157,7 +221,6 @@ export function FindBusinessesPage() {
       setHasMore(response.hasMore);
       setDeduplicatedCount(response.deduplicatedCount);
       setHasSearched(true);
-      void quotaQuery.refetch();
 
       pushToast({
         variant: 'success',
@@ -168,6 +231,10 @@ export function FindBusinessesPage() {
             : undefined,
       });
     } catch (err) {
+      if (controller.signal.aborted) {
+        pushToast({ variant: 'info', title: 'Search cancelled' });
+        return;
+      }
       if (err instanceof NormalizedApiError) {
         if (err.code === 'UNAUTHORIZED' || err.code === 'SESSION_EXPIRED') {
           setAuthModalOpen(true);
@@ -180,15 +247,24 @@ export function FindBusinessesPage() {
       } else {
         setApiError({
           code: 'NETWORK_ERROR',
-          message:
-            'Could not reach the discovery backend API. Ensure the backend server is running on port 4000.',
+          message: 'Could not reach the discovery service. Check your connection and try again.',
           details: err instanceof Error ? err.message : undefined,
         });
       }
     } finally {
       globalThis.clearInterval(activeTimerId);
       stepTimerRef.current = null;
+      if (searchAbortRef.current === controller) searchAbortRef.current = null;
     }
+  };
+
+  const cancelSearch = () => {
+    searchAbortRef.current?.abort();
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void runSearch();
   };
 
   const handleLoadMore = async () => {
@@ -225,6 +301,44 @@ export function FindBusinessesPage() {
     [items, savedPlaceIds],
   );
 
+  const selectableResults = enrichedResults.filter((item) => !item.alreadyInLeads);
+  const allSelectableSelected =
+    selectableResults.length > 0 && selectableResults.every((item) => selectedIds.has(item.id));
+
+  const toggleSelectAllNew = () => {
+    setSelectedIds(
+      allSelectableSelected ? new Set() : new Set(selectableResults.map((item) => item.id)),
+    );
+  };
+
+  const chooseCity = (value: string) => {
+    setCity(value);
+    setCitySuggestionsOpen(false);
+    setActiveCityIdx(-1);
+  };
+
+  const handleCityKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setCitySuggestionsOpen(true);
+      setActiveCityIdx((prev) => Math.min(prev + 1, citySuggestions.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveCityIdx((prev) => Math.max(prev - 1, 0));
+    } else if (e.key === 'Enter' && citySuggestionsOpen && activeCityIdx >= 0) {
+      const picked = citySuggestions[activeCityIdx];
+      if (picked) {
+        // Pick the highlighted city instead of submitting the search.
+        e.preventDefault();
+        chooseCity(picked);
+      }
+    } else if (e.key === 'Escape' && citySuggestionsOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setCitySuggestionsOpen(false);
+    }
+  };
+
   const toggleSelect = (item: BusinessDiscoveryItem, checked: boolean) => {
     if (item.alreadyInLeads) return;
     setSelectedIds((prev) => {
@@ -255,19 +369,23 @@ export function FindBusinessesPage() {
 
       pushToast({
         variant: 'success',
-        title: `Saved ${res.savedCount} lead${res.savedCount === 1 ? '' : 's'} to MongoDB`,
+        title: `Saved ${res.savedCount} lead${res.savedCount === 1 ? '' : 's'} to My Leads`,
         description: [
           res.skippedDuplicates > 0 ? `${res.skippedDuplicates} duplicate(s) skipped.` : '',
           listName ? `List: "${listName}".` : '',
         ]
           .filter(Boolean)
           .join(' '),
+        actionLabel: 'Open My Leads',
+        onAction: () => void navigate(listId ? `/leads?list=${encodeURIComponent(listId)}` : '/leads'),
       });
     } catch (err) {
-      if (err instanceof NormalizedApiError) {
-        if (err.code === 'UNAUTHORIZED') setAuthModalOpen(true);
-        pushToast({ variant: 'error', title: 'Could not save leads', description: err.message });
-      }
+      if (err instanceof NormalizedApiError && err.code === 'UNAUTHORIZED') setAuthModalOpen(true);
+      pushToast({
+        variant: 'error',
+        title: 'Could not save leads',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
     }
   };
 
@@ -362,35 +480,57 @@ export function FindBusinessesPage() {
     },
   ];
 
+  const showCitySuggestions = citySuggestionsOpen && citySuggestions.length > 0;
   const filterPanelContent = (
-    <div className="space-y-5">
+    <form className="space-y-5" onSubmit={handleSearchSubmit} aria-label="Discovery filters">
       <div className="relative">
         <Input
           label="City / Location"
           placeholder="Search city (e.g. Surat)..."
           leftIcon={<MapPin className="h-4 w-4" />}
           value={city}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showCitySuggestions}
+          aria-controls={cityListboxId}
+          aria-activedescendant={
+            showCitySuggestions && activeCityIdx >= 0 ? `${cityListboxId}-${activeCityIdx}` : undefined
+          }
+          autoComplete="off"
+          enterKeyHint="search"
           onFocus={() => setCitySuggestionsOpen(true)}
           onBlur={() => globalThis.setTimeout(() => setCitySuggestionsOpen(false), 150)}
+          onKeyDown={handleCityKeyDown}
           onChange={(e) => {
             setCity(e.target.value);
             setCitySuggestionsOpen(true);
+            setActiveCityIdx(-1);
           }}
         />
-        {citySuggestionsOpen && citySuggestions.length > 0 && (
-          <ul className="absolute z-30 mt-1 max-h-44 w-full overflow-auto rounded-xl border border-border bg-surface p-1 shadow-popover">
-            {citySuggestions.map((item) => (
-              <li key={item}>
-                <button
-                  type="button"
-                  onMouseDown={() => {
-                    setCity(item);
-                    setCitySuggestionsOpen(false);
-                  }}
-                  className="w-full rounded-lg px-3 py-1.5 text-left text-sm text-text hover:bg-surface-subtle"
-                >
-                  {item}
-                </button>
+        {showCitySuggestions && (
+          <ul
+            id={cityListboxId}
+            role="listbox"
+            aria-label="Suggested cities"
+            className="absolute z-30 mt-1 max-h-52 w-full overflow-auto rounded-xl border border-border bg-surface p-1 shadow-popover animate-fade-in"
+          >
+            {citySuggestions.map((item, idx) => (
+              <li
+                key={item}
+                id={`${cityListboxId}-${idx}`}
+                role="option"
+                aria-selected={idx === activeCityIdx}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  chooseCity(item);
+                }}
+                onMouseEnter={() => setActiveCityIdx(idx)}
+                className={cn(
+                  'flex min-h-[40px] cursor-pointer items-center rounded-lg px-3 text-sm text-text sm:min-h-[34px]',
+                  idx === activeCityIdx ? 'bg-primary-soft text-primary' : 'hover:bg-surface-subtle',
+                )}
+              >
+                {item}
               </li>
             ))}
           </ul>
@@ -398,13 +538,16 @@ export function FindBusinessesPage() {
       </div>
 
       <div>
-        <span className="mb-2 block text-sm font-medium text-text">Category</span>
-        <div className="flex flex-wrap gap-1.5">
+        <span className="mb-2 block text-sm font-medium text-text" id="category-label">
+          Category
+        </span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="category-label">
           <button
             type="button"
+            aria-pressed={category === 'All'}
             onClick={() => setCategory('All')}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-fast',
+              'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors duration-fast sm:min-h-[30px] sm:px-2.5',
               category === 'All'
                 ? 'border-primary bg-primary-soft text-primary'
                 : 'border-border bg-surface text-text-muted hover:text-text',
@@ -418,9 +561,10 @@ export function FindBusinessesPage() {
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setCategory(cat.label)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-fast',
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors duration-fast sm:min-h-[30px] sm:px-2.5',
                   active
                     ? 'border-primary bg-primary-soft text-primary'
                     : 'border-border bg-surface text-text-muted hover:text-text',
@@ -444,8 +588,14 @@ export function FindBusinessesPage() {
       />
 
       <div>
-        <span className="mb-2 block text-sm font-medium text-text">Website status</span>
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-canvas p-1">
+        <span className="mb-2 block text-sm font-medium text-text" id="website-filter-label">
+          Website status
+        </span>
+        <div
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-canvas p-1"
+          role="group"
+          aria-labelledby="website-filter-label"
+        >
           {(
             [
               { value: 'ALL', label: 'All' },
@@ -457,9 +607,10 @@ export function FindBusinessesPage() {
             <button
               key={opt.value}
               type="button"
+              aria-pressed={websiteFilter === opt.value}
               onClick={() => setWebsiteFilter(opt.value)}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-fast',
+                'min-h-[40px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors duration-fast sm:min-h-[32px]',
                 websiteFilter === opt.value
                   ? 'bg-surface text-primary shadow-card'
                   : 'text-text-muted hover:text-text',
@@ -500,20 +651,20 @@ export function FindBusinessesPage() {
           </p>
         )}
         <Button
+          type="submit"
           variant="primary"
           className="w-full"
           leftIcon={<Search className="h-4 w-4" />}
           loading={searchMutation.isPending}
-          onClick={() => void runSearch()}
         >
           Search
         </Button>
       </div>
-    </div>
+    </form>
   );
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className={cn('space-y-6', selectedIds.size > 0 ? 'pb-40 md:pb-24' : 'pb-4')}>
       <PageHeader
         title="Find Businesses"
         description="Search live via Google Places API, deduplicate across saved leads, and inspect website evidence."
@@ -542,6 +693,7 @@ export function FindBusinessesPage() {
               <button
                 type="button"
                 aria-label="Card view"
+                aria-pressed={viewMode === 'cards'}
                 onClick={() => setViewMode('cards')}
                 className={cn(
                   'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
@@ -554,6 +706,7 @@ export function FindBusinessesPage() {
               <button
                 type="button"
                 aria-label="Table view"
+                aria-pressed={viewMode === 'table'}
                 onClick={() => setViewMode('table')}
                 className={cn(
                   'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
@@ -569,7 +722,7 @@ export function FindBusinessesPage() {
       />
 
       {searchMutation.isPending && (
-        <Card className="border-primary/40 bg-primary-soft/40 p-4">
+        <Card className="border-primary/40 bg-primary-soft/40 p-4" role="status" aria-live="polite">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <p className="text-sm font-semibold text-text">{SEARCH_STEPS[searchStepIdx]}...</p>
@@ -588,6 +741,14 @@ export function FindBusinessesPage() {
                 ))}
               </div>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<X className="h-3.5 w-3.5" />}
+              onClick={cancelSearch}
+            >
+              Cancel
+            </Button>
           </div>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface">
             <div
@@ -660,11 +821,27 @@ export function FindBusinessesPage() {
                   <strong className="font-medium text-text">{totalFound}</strong> businesses
                   {deduplicatedCount > 0 && ` (${deduplicatedCount} duplicate(s) filtered)`}
                 </span>
-                <span>Duplicates already saved in My Leads are locked automatically</span>
+                {selectableResults.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<CheckSquare className="h-3.5 w-3.5" />}
+                    onClick={toggleSelectAllNew}
+                  >
+                    {allSelectableSelected
+                      ? 'Clear selection'
+                      : `Select all new (${selectableResults.length})`}
+                  </Button>
+                )}
               </div>
 
               {viewMode === 'table' ? (
-                <DataTable rows={enrichedResults} columns={tableColumns} getRowId={(r) => r.id} />
+                <DataTable
+                  rows={enrichedResults}
+                  columns={tableColumns}
+                  getRowId={(r) => r.id}
+                  getRowLabel={(r) => r.name}
+                />
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {enrichedResults.map((item) => {
@@ -770,7 +947,11 @@ export function FindBusinessesPage() {
       </div>
 
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-popover">
+        <div
+          role="region"
+          aria-label="Selected businesses"
+          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2.5 shadow-popover animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
+        >
           <span className="text-sm font-medium text-text tabular-nums">
             <strong className="text-primary">{selectedIds.size}</strong> business
             {selectedIds.size === 1 ? '' : 'es'} selected

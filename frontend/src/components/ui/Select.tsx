@@ -37,8 +37,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           id={selectId}
           aria-invalid={Boolean(error)}
           className={cn(
-            'h-10 w-full appearance-none rounded-lg border bg-surface pl-3 pr-9 text-sm text-text',
-            'transition-colors duration-fast focus:border-primary focus:outline-none',
+            'h-11 w-full appearance-none rounded-lg border bg-surface pl-3 pr-9 text-base text-text sm:h-10 sm:text-sm',
+            'transition-colors duration-fast focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25',
             'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60',
             error ? 'border-danger focus:border-danger' : 'border-border-strong',
             className,
@@ -97,8 +97,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         maxLength={maxLength}
         aria-invalid={Boolean(error)}
         className={cn(
-          'w-full rounded-lg border bg-surface p-3 text-sm text-text placeholder:text-text-muted',
-          'transition-colors duration-fast focus:border-primary focus:outline-none',
+          'w-full rounded-lg border bg-surface p-3 text-base text-text placeholder:text-text-muted sm:text-sm',
+          'transition-colors duration-fast focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25',
           'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60',
           error ? 'border-danger focus:border-danger' : 'border-border-strong',
           className,

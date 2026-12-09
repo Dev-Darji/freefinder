@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   DiscoveryQuotaSchema,
@@ -21,10 +21,12 @@ import { apiRequest } from '@/lib/apiClient';
 
 export function searchBusinessesApi(
   payload: DiscoverySearchRequest,
+  signal?: AbortSignal,
 ): Promise<DiscoverySearchResponse> {
   return apiRequest('/api/discovery/search', DiscoverySearchResponseSchema, {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal,
   });
 }
 
@@ -60,19 +62,32 @@ export function useDiscoveryQuota() {
   return useQuery({
     queryKey: ['discovery-quota'],
     queryFn: fetchDiscoveryQuotaApi,
-    retry: false,
   });
 }
 
 export function useDiscoverySearchMutation() {
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: searchBusinessesApi,
+    mutationFn: ({ request, signal }: { request: DiscoverySearchRequest; signal?: AbortSignal }) =>
+      searchBusinessesApi(request, signal),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['discovery-quota'] });
+      // Recent searches appear on the dashboard.
+      void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    },
   });
 }
 
 export function useSaveDiscoveredLeadsMutation() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: saveDiscoveredLeadsApi,
+    onSuccess: () => {
+      // Without this, My Leads / Studio keep showing the pre-save list until staleTime expires.
+      for (const key of ['leads', 'lead-lists', 'lead-facets', 'dashboard-summary', 'studio-dataset']) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
+    },
   });
 }
 

@@ -13,13 +13,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const pushToast = useCallback(
-    ({ durationMs = 4500, ...rest }: Omit<ToastItem, 'id'> & { durationMs?: number }) => {
+    ({ durationMs, ...rest }: Omit<ToastItem, 'id'> & { durationMs?: number }) => {
+      // Errors stay longer so there is time to read what went wrong.
+      const effectiveDuration = durationMs ?? (rest.variant === 'error' ? 7000 : 4500);
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setToasts((prev) => [...prev.slice(-3), { ...rest, id }]);
-      if (durationMs > 0) {
+      if (effectiveDuration > 0) {
         globalThis.setTimeout(() => {
           dismissToast(id);
-        }, durationMs);
+        }, effectiveDuration);
       }
     },
     [dismissToast],
@@ -36,9 +38,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            role="status"
+            role={toast.variant === 'error' ? 'alert' : 'status'}
             className={cn(
-              'pointer-events-auto flex items-start gap-3 rounded-xl border bg-surface p-3.5 shadow-popover transition-all duration-fast',
+              'pointer-events-auto flex items-start gap-3 rounded-xl border bg-surface p-3.5 shadow-popover animate-slide-up',
               toast.variant === 'success' && 'border-status-emerald-border',
               toast.variant === 'error' && 'border-status-rose-border',
               toast.variant === 'info' && 'border-status-sky-border',
@@ -77,7 +79,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="rounded p-1 text-text-muted hover:bg-surface-subtle hover:text-text"
+              className="-m-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-subtle hover:text-text"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

@@ -157,6 +157,9 @@ export function MessageStudioPage() {
     setAwaitingApprovalBadgeCount(awaiting);
   }, [data, drafts, setAwaitingApprovalBadgeCount]);
 
+  // Hand the badge back to the dashboard summary once Studio is closed.
+  useEffect(() => () => setAwaitingApprovalBadgeCount(null), [setAwaitingApprovalBadgeCount]);
+
   const aiUnavailable =
     viewState === 'quota_exceeded' ||
     Boolean(data && (!data.aiConfigured || data.aiQuotaExhausted));
@@ -477,12 +480,12 @@ export function MessageStudioPage() {
               setSelectedNewLeadIds(new Set(undraftedLeads.slice(0, 5).map((l) => l.id)));
               setAddLeadsOpen(true);
             } else {
-              navigate('/leads');
+              void navigate('/leads');
             }
           }}
           secondaryAction={
             undraftedLeads.length > 0 ? (
-              <Button variant="secondary" onClick={() => navigate('/leads')}>
+              <Button variant="secondary" onClick={() => void navigate('/leads')}>
                 Open My Leads
               </Button>
             ) : undefined

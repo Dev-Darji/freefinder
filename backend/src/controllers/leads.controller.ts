@@ -30,6 +30,30 @@ export function createLeadsController(leadService: LeadService) {
       }
     },
 
+    listIds: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        const parsed = LeadQuerySchema.safeParse(req.query);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Invalid lead query parameters.');
+        }
+        const data = await leadService.listLeadIds(req.auth, parsed.data);
+        sendSuccess(res, data, 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    facets: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        const data = await leadService.getFacets(req.auth);
+        sendSuccess(res, data, 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
     exportOne: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
       try {
         if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');

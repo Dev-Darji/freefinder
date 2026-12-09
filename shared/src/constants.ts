@@ -145,4 +145,10 @@ export const LEAD_STATUS_TRANSITIONS: Record<LeadStatus, readonly LeadStatus[]> 
   'Opted Out': [],
 };
 
-export const TEMPLATE_VARIABLES = ['{{business_name}}', '{{city}}', '{{features}}'] as const;
+/** Upper bound for "Select all matching filter" so bulk actions stay predictable. */
+export const LEAD_SELECT_ALL_LIMIT = 1000;
+
+/** Max lead IDs accepted by one bulk request; clients chunk larger selections. */
+export const BULK_LEAD_ACTION_CHUNK = 200;
+
+export const TEMPLATE_VARIABLES =['{{business_name}}', '{{city}}', '{{features}}'] as const;

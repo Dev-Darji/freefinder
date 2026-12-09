@@ -81,7 +81,7 @@ describe('WhatsApp Cloud API & Webhook processing', () => {
         userId: 'u-1',
         workspaceId: 'w-1',
       }),
-    ).rejects.toThrowError();
+    ).rejects.toThrow();
   });
 
   it('processes signed webhook deliveries & STOP opt-outs idempotently', async () => {

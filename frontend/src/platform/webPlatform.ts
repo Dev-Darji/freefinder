@@ -23,6 +23,8 @@ function resolveRouterMode(): 'browser' | 'hash' {
   return 'browser';
 }
 
+let scrollLockCount = 0;
+
 export const webPlatform: PlatformAdapter = {
   storage: {
     get(key: string): string | null {
@@ -101,7 +103,8 @@ export const webPlatform: PlatformAdapter = {
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      // Revoking synchronously can cancel the download in Safari/Firefox.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
   },
 
@@ -160,14 +163,42 @@ export const webPlatform: PlatformAdapter = {
 
   dom: {
     applyTheme(theme: 'light' | 'dark'): void {
-      document.documentElement.setAttribute('data-theme', theme);
+      const root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.style.colorScheme = theme;
+      // Keep the mobile browser chrome in sync with the app surface colour.
+      const surface = getComputedStyle(root).getPropertyValue('--color-surface').trim();
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta && surface) meta.setAttribute('content', `rgb(${surface.split(/\s+/).join(',')})`);
+    },
+    prefersDarkColorScheme(): boolean {
+      return (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
+      );
     },
     getCssVar(name: string): string {
       if (typeof window === 'undefined') return '';
       return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     },
     setBodyScrollLock(locked: boolean): void {
-      document.body.style.overflow = locked ? 'hidden' : '';
+      scrollLockCount = Math.max(0, scrollLockCount + (locked ? 1 : -1));
+      document.body.style.overflow = scrollLockCount > 0 ? 'hidden' : '';
+    },
+    setDocumentTitle(title: string): void {
+      document.title = title;
+    },
+    scrollToTop(): void {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    },
+    runWhenIdle(callback: () => void) {
+      if (typeof window.requestIdleCallback === 'function') {
+        const handle = window.requestIdleCallback(callback, { timeout: 4000 });
+        return () => window.cancelIdleCallback(handle);
+      }
+      const handle = window.setTimeout(callback, 1500);
+      return () => window.clearTimeout(handle);
     },
     registerBeforeUnload(isDirty: () => boolean) {
       const handler = (e: BeforeUnloadEvent) => {
@@ -191,9 +222,10 @@ export const webPlatform: PlatformAdapter = {
       return () => document.removeEventListener('keydown', handler);
     },
     subscribePointerDown(handler: (target: EventTarget | null) => void) {
-      const listener = (e: MouseEvent) => handler(e.target);
-      document.addEventListener('mousedown', listener);
-      return () => document.removeEventListener('mousedown', listener);
+      // pointerdown covers mouse, touch and pen without waiting for emulated mouse events.
+      const listener = (e: PointerEvent) => handler(e.target);
+      document.addEventListener('pointerdown', listener);
+      return () => document.removeEventListener('pointerdown', listener);
     },
     focusElement(el: HTMLElement | null): void {
       el?.focus();

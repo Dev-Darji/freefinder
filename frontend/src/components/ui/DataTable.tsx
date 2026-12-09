@@ -18,6 +18,8 @@ export interface DataTableColumn<T> {
   defaultHidden?: boolean;
   align?: 'left' | 'right' | 'center';
   minWidthClass?: string;
+  /** Cell contains its own controls (menus, selects); clicks must not open the row. */
+  interactive?: boolean;
 }
 
 export interface DataTableProps<T> {
@@ -33,9 +35,19 @@ export interface DataTableProps<T> {
   onSelectAllMatching?: () => void;
   allMatchingSelected?: boolean;
   onRowClick?: (row: T) => void;
+  /** Accessible name for a row (used for selection checkbox labels). */
+  getRowLabel?: (row: T) => string;
   page?: number;
   pageSize?: number;
   onPageChange?: (page: number) => void;
+  /**
+   * Rows are already one server page. The table will not slice them and
+   * paginates using `totalItems` instead of `rows.length`.
+   */
+  manualPagination?: boolean;
+  totalItems?: number;
+  /** Data is being refetched in the background; keep rows visible and show a progress bar. */
+  refreshing?: boolean;
   showColumnToggle?: boolean;
   bulkActionsBar?: ReactNode;
   stickyHeader?: boolean;
@@ -55,9 +67,13 @@ export function DataTable<T>({
   onSelectAllMatching,
   allMatchingSelected = false,
   onRowClick,
+  getRowLabel,
   page = 1,
   pageSize = 10,
   onPageChange,
+  manualPagination = false,
+  totalItems,
+  refreshing = false,
   showColumnToggle = true,
   bulkActionsBar,
   stickyHeader = true,
@@ -103,10 +119,14 @@ export function DataTable<T>({
   }, [rows, columns, sortCol, sortDir]);
 
   const paginatedRows = useMemo(() => {
-    if (!onPageChange) return sortedRows;
+    if (!onPageChange || manualPagination) return sortedRows;
     const start = (page - 1) * pageSize;
     return sortedRows.slice(start, start + pageSize);
-  }, [sortedRows, onPageChange, page, pageSize]);
+  }, [sortedRows, onPageChange, manualPagination, page, pageSize]);
+  const paginationTotal = manualPagination ? (totalItems ?? rows.length) : sortedRows.length;
+  const rowLabel = (row: T) => getRowLabel?.(row) ?? getRowId(row);
+  const isInteractiveCol = (col: DataTableColumn<T>) =>
+    col.interactive ?? (col.id === 'actions' || col.id === 'leadStatus');
 
   const pageRowIds = useMemo(() => paginatedRows.map(getRowId), [paginatedRows, getRowId]);
   const selectedOnPageCount = pageRowIds.filter((id) => selectedIds?.has(id)).length;
@@ -153,14 +173,22 @@ export function DataTable<T>({
     return <TableSkeleton rows={Math.min(pageSize, 6)} cols={Math.min(columns.length, 6)} />;
   }
 
-  if (rows.length === 0 && emptyState) {
+  if (rows.length === 0 && emptyState && !refreshing) {
     return <>{emptyState}</>;
   }
 
   const hideableCols = columns.filter((c) => c.hideable !== false);
 
   return (
-    <div className={cn('space-y-3', className)}>
+    <div className={cn('relative space-y-3', className)} aria-busy={refreshing}>
+      {refreshing && (
+        <div
+          className="pointer-events-none absolute inset-x-0 -top-1.5 z-10 h-0.5 overflow-hidden rounded-full bg-primary-soft"
+          aria-hidden="true"
+        >
+          <div className="h-full w-2/5 rounded-full bg-primary animate-indeterminate" />
+        </div>
+      )}
       {showColumnToggle && hideableCols.length > 0 && (
         <div className="hidden sm:flex items-center justify-end">
           <div className="relative" ref={colMenuRef}>
@@ -228,14 +256,29 @@ export function DataTable<T>({
           const rowId = getRowId(row);
           const isSelected = Boolean(selectedIds?.has(rowId));
           const primaryCol = visibleColumns[0];
-          const detailCols = visibleColumns.slice(1);
+          // Header-less columns (row actions) sit in the card's top-right corner
+          // instead of occupying a full labelled row of their own.
+          const cornerCols = visibleColumns.slice(1).filter((col) => !col.header);
+          const detailCols = visibleColumns.slice(1).filter((col) => Boolean(col.header));
 
           return (
             <div
               key={rowId}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onRowClick(row);
+                      }
+                    }
+                  : undefined
+              }
+              tabIndex={onRowClick ? 0 : undefined}
               className={cn(
-                'rounded-xl border border-border bg-surface p-4 shadow-card space-y-3 transition-colors duration-fast',
+                'rounded-xl border border-border bg-surface p-4 shadow-card space-y-3 transition-[colors,opacity] duration-fast',
+                refreshing && 'opacity-70',
                 isSelected && 'border-primary bg-primary-soft/35',
                 onRowClick && 'cursor-pointer',
               )}
@@ -247,12 +290,19 @@ export function DataTable<T>({
                       <Checkbox
                         checked={isSelected}
                         onChange={(checked) => toggleRowSelection(rowId, checked)}
-                        ariaLabel={`Select row ${rowId}`}
+                        ariaLabel={`Select ${rowLabel(row)}`}
                       />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">{primaryCol?.cell(row)}</div>
                 </div>
+                {cornerCols.length > 0 && (
+                  <div className="-mr-1 -mt-1 flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    {cornerCols.map((col) => (
+                      <div key={col.id}>{col.cell(row)}</div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {detailCols.length > 0 && (
@@ -261,17 +311,9 @@ export function DataTable<T>({
                     <div
                       key={col.id}
                       className="flex items-center justify-between gap-2"
-                      onClick={
-                        col.id === 'actions' || col.id === 'leadStatus'
-                          ? (e) => e.stopPropagation()
-                          : undefined
-                      }
+                      onClick={isInteractiveCol(col) ? (e) => e.stopPropagation() : undefined}
                     >
-                      {col.header ? (
-                        <dt className="shrink-0 font-medium text-text-muted">{col.header}</dt>
-                      ) : (
-                        <dt className="sr-only">Actions</dt>
-                      )}
+                      <dt className="shrink-0 font-medium text-text-muted">{col.header}</dt>
                       <dd className="min-w-0 text-right">{col.cell(row)}</dd>
                     </div>
                   ))}
@@ -285,7 +327,12 @@ export function DataTable<T>({
       {/* Tablet / Desktop Table (>=640px) */}
       <div className="hidden sm:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="max-h-[600px] overflow-x-auto overflow-y-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table
+            className={cn(
+              'w-full border-collapse text-left text-sm transition-opacity duration-fast',
+              refreshing && 'opacity-70',
+            )}
+          >
             <thead
               className={cn(
                 'border-b border-border bg-surface-subtle text-xs font-semibold uppercase tracking-wide text-text-muted',
@@ -310,6 +357,9 @@ export function DataTable<T>({
                     <th
                       key={col.id}
                       scope="col"
+                      aria-sort={
+                        isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined
+                      }
                       className={cn(
                         'whitespace-nowrap px-3 py-3',
                         col.align === 'right' && 'text-right',
@@ -322,6 +372,7 @@ export function DataTable<T>({
                         <button
                           type="button"
                           onClick={() => toggleSort(col.id)}
+                          title={manualPagination ? 'Sorts the rows on this page' : undefined}
                           className="inline-flex items-center gap-1.5 font-semibold text-text-muted hover:text-text"
                         >
                           <span>{col.header}</span>
@@ -352,7 +403,23 @@ export function DataTable<T>({
                   <tr
                     key={rowId}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (e) => {
+                            if (
+                              e.target === e.currentTarget &&
+                              (e.key === 'Enter' || e.key === ' ')
+                            ) {
+                              e.preventDefault();
+                              onRowClick(row);
+                            }
+                          }
+                        : undefined
+                    }
+                    tabIndex={onRowClick ? 0 : undefined}
+                    aria-selected={selectable ? isSelected : undefined}
                     className={cn(
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                       'transition-colors duration-fast',
                       isSelected ? 'bg-primary-soft/60' : 'bg-surface hover:bg-surface-subtle/60',
                       onRowClick && 'cursor-pointer',
@@ -369,7 +436,7 @@ export function DataTable<T>({
                         <Checkbox
                           checked={isSelected}
                           onChange={(checked) => toggleRowSelection(rowId, checked)}
-                          ariaLabel={`Select row ${rowId}`}
+                          ariaLabel={`Select ${rowLabel(row)}`}
                         />
                       </td>
                     )}
@@ -378,6 +445,7 @@ export function DataTable<T>({
                       return (
                         <td
                           key={col.id}
+                          onClick={isInteractiveCol(col) ? (e) => e.stopPropagation() : undefined}
                           className={cn(
                             'px-3 py-3 align-middle text-sm text-text',
                             col.align === 'right' && 'text-right',
@@ -401,11 +469,11 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {onPageChange && sortedRows.length > pageSize && (
+      {onPageChange && paginationTotal > pageSize && (
         <Pagination
           page={page}
           pageSize={pageSize}
-          totalItems={sortedRows.length}
+          totalItems={paginationTotal}
           onPageChange={onPageChange}
         />
       )}

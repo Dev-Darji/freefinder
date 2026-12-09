@@ -1,49 +1,29 @@
-import { lazy, Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Skeleton } from '@/components/ui';
 import { AuthGate } from '@/features/auth/components/AuthGate';
 import { platform } from '@/platform';
 import { LayoutShell } from './LayoutShell';
+import { preloadRoute, routeModules } from './routeModules';
 
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
-);
-const FindBusinessesPage = lazy(() =>
-  import('@/features/discovery/FindBusinessesPage').then((m) => ({
-    default: m.FindBusinessesPage,
-  })),
-);
-const MyLeadsPage = lazy(() =>
-  import('@/features/leads/MyLeadsPage').then((m) => ({ default: m.MyLeadsPage })),
-);
-const MessageStudioPage = lazy(() =>
-  import('@/features/studio/MessageStudioPage').then((m) => ({
-    default: m.MessageStudioPage,
-  })),
-);
-const CampaignsPage = lazy(() =>
-  import('@/features/campaigns/CampaignsPage').then((m) => ({ default: m.CampaignsPage })),
-);
-const CampaignDetailPage = lazy(() =>
-  import('@/features/campaigns/CampaignDetailPage').then((m) => ({
-    default: m.CampaignDetailPage,
-  })),
-);
-const AnalyticsPage = lazy(() =>
-  import('@/features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
-);
-const SettingsPage = lazy(() =>
-  import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const ComponentsPreviewPage = lazy(() =>
-  import('@/features/components-preview/ComponentsPreviewPage').then((m) => ({
-    default: m.ComponentsPreviewPage,
-  })),
-);
+const {
+  dashboard: { Component: DashboardPage },
+  discover: { Component: FindBusinessesPage },
+  leads: { Component: MyLeadsPage },
+  studio: { Component: MessageStudioPage },
+  campaigns: { Component: CampaignsPage },
+  campaignDetail: { Component: CampaignDetailPage },
+  analytics: { Component: AnalyticsPage },
+  settings: { Component: SettingsPage },
+  componentsPreview: { Component: ComponentsPreviewPage },
+} = routeModules;
+
+/** Paths most likely visited next; their chunks are fetched once the browser is idle. */
+const IDLE_PREFETCH_PATHS = ['/discover', '/leads', '/studio', '/campaigns'];
 
 function RouteLoadingFallback() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" role="status" aria-label="Loading page">
       <Skeleton className="h-10 w-64" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Skeleton className="h-28 w-full" />
@@ -51,6 +31,7 @@ function RouteLoadingFallback() {
         <Skeleton className="h-28 w-full" />
         <Skeleton className="h-28 w-full" />
       </div>
+      <Skeleton className="h-72 w-full" />
     </div>
   );
 }
@@ -58,6 +39,13 @@ function RouteLoadingFallback() {
 export function AppRouter() {
   const routerMode = platform.config.getRouterMode();
   const RouterComponent = routerMode === 'hash' ? HashRouter : BrowserRouter;
+
+  useEffect(() => {
+    // Warm up the core workflow pages without competing with the first render.
+    return platform.dom.runWhenIdle(() => {
+      IDLE_PREFETCH_PATHS.forEach(preloadRoute);
+    });
+  }, []);
 
   return (
     <RouterComponent>

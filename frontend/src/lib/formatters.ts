@@ -9,13 +9,19 @@ export function getCssRgbColor(cssVarName: string, alpha = 1): string {
   return alpha < 1 ? `rgba(${parts}, ${alpha})` : `rgb(${parts})`;
 }
 
+const UTF8_BOM = String.fromCharCode(0xfeff);
+
 export function exportRowsToCsv(
   filename: string,
   headers: readonly string[],
   rows: ReadonlyArray<ReadonlyArray<string | number | boolean | null | undefined>>,
 ): void {
   const escapeCell = (value: string | number | boolean | null | undefined): string => {
-    const str = value === null || value === undefined ? '' : String(value);
+    let str = value === null || value === undefined ? '' : String(value);
+    // Neutralise spreadsheet formula injection from third-party text (e.g. business names).
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -26,7 +32,12 @@ export function exportRowsToCsv(
     headers.map(escapeCell).join(','),
     ...rows.map((row) => row.map(escapeCell).join(',')),
   ];
-  platform.files.downloadTextFile(filename, lines.join('\n'), 'text/csv;charset=utf-8;');
+  // BOM lets Excel detect UTF-8, so Hindi / Gujarati text opens correctly.
+  platform.files.downloadTextFile(
+    filename,
+    `${UTF8_BOM}${lines.join('\r\n')}`,
+    'text/csv;charset=utf-8;',
+  );
 }
 
 const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });

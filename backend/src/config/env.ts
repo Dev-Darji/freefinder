@@ -28,7 +28,7 @@ const EnvSchema = z.object({
     .string()
     .min(16, 'JWT_REFRESH_SECRET must be at least 16 characters')
     .default('dev-only-refresh-secret-change-in-prod'),
-  WORKSPACE_ADMIN_EMAIL: z.string().email().default('owner@example.com'),
+  WORKSPACE_ADMIN_EMAIL: z.email().default('owner@example.com'),
   WORKSPACE_ADMIN_PASSWORD: z.string().min(6).default('change-me-local-pass'),
   WORKSPACE_ADMIN_NAME: z.string().min(1).default('Dev Darji'),
   TOKEN_ENCRYPTION_KEY: z

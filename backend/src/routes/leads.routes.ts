@@ -17,7 +17,9 @@ export function createLeadsRouter(leadService: LeadService): Router {
 
   router.use(requireAuth);
   router.get('/', (req, res, next) => void controller.list(req, res, next));
-  router.get('/lists', (req, res, next) => void controller.listSavedLists(req, res, next));
+  router.get('/ids', (req, res, next) => void controller.listIds(req, res, next));
+  router.get('/facets', (req, res, next) => void controller.facets(req, res, next));
+  router.get('/lists',(req, res, next) => void controller.listSavedLists(req, res, next));
   router.post(
     '/lists',
     validateBody(CreateSavedListRequestSchema),

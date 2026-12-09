@@ -199,7 +199,7 @@ export function AnalyticsPage() {
           actionLabel="Find businesses"
           onAction={() => {
             setViewState('normal');
-            navigate('/discover');
+            void navigate('/discover');
           }}
         />
       ) : (

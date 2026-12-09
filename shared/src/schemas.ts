@@ -12,6 +12,7 @@ import {
   RecipientDeliveryStatusEnum,
   WebsiteStatusEnum,
 } from './enums.js';
+import { BULK_LEAD_ACTION_CHUNK } from './constants.js';
 
 export const ApiErrorSchema = z.object({
   code: z.string(),
@@ -20,7 +21,7 @@ export const ApiErrorSchema = z.object({
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
-export function createApiResponseSchema<T extends z.ZodTypeAny>(
+export function createApiResponseSchema<T extends z.ZodType>(
   dataSchema: T,
 ): z.ZodType<ApiResponse<z.infer<T>>> {
   return z.object({
@@ -153,14 +154,14 @@ export type DiscoveryQuota = z.infer<typeof DiscoveryQuotaSchema>;
 export const AuthUserSchema = z.object({
   userId: z.string(),
   workspaceId: z.string(),
-  email: z.string().email(),
+  email: z.email(),
   name: z.string(),
   role: z.enum(['owner', 'member']),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
 export const AuthLoginRequestSchema = z.object({
-  email: z.string().email('Enter a valid email'),
+  email: z.email('Enter a valid email'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 export type AuthLoginRequest = z.infer<typeof AuthLoginRequestSchema>;
@@ -348,7 +349,7 @@ export const CampaignWizardSchema = z.object({
   sendingWindowEnd: z.string(),
   timezone: z.string(),
   confirmConsent: z.boolean().refine((val) => val, {
-    message: 'You must confirm these contacts have valid consent before launching',
+    error: 'You must confirm these contacts have valid consent before launching',
   }),
 });
 export type CampaignWizardInput = z.infer<typeof CampaignWizardSchema>;
@@ -484,9 +485,9 @@ export const SettingsSchema = z.object({
   }),
   account: z.object({
     fullName: z.string().min(2),
-    email: z.string().email(),
+    email: z.email(),
     businessBrandName: z.string().min(2),
-    portfolioUrl: z.string().url().or(z.literal('')),
+    portfolioUrl: z.url().or(z.literal('')),
     workspaceName: z.string().min(2),
   }),
 });
@@ -514,6 +515,21 @@ export const LeadsPaginatedResponseSchema = z.object({
 });
 export type LeadsPaginatedResponse = z.infer<typeof LeadsPaginatedResponseSchema>;
 
+/** Distinct values used to populate lead filter dropdowns (independent of pagination). */
+export const LeadFacetsSchema = z.object({
+  cities: z.array(z.string()),
+  categories: z.array(z.string()),
+});
+export type LeadFacets = z.infer<typeof LeadFacetsSchema>;
+
+/** IDs of every lead matching a filter, used for "Select all N matching". */
+export const LeadIdsResponseSchema = z.object({
+  ids: z.array(z.string()),
+  total: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+export type LeadIdsResponse = z.infer<typeof LeadIdsResponseSchema>;
+
 export const UpdateLeadStatusRequestSchema = z.object({
   leadStatus: LeadStatusEnum,
   note: z.string().max(300).optional(),
@@ -522,7 +538,7 @@ export type UpdateLeadStatusRequest = z.infer<typeof UpdateLeadStatusRequestSche
 
 export const RecordConsentRequestSchema = z.object({
   basis: ConsentBasisEnum.refine((b) => b !== 'none', {
-    message: 'A valid consent basis is required',
+    error: 'A valid consent basis is required',
   }),
   note: z.string().trim().min(2).max(400),
 });
@@ -534,7 +550,7 @@ export const UpdateLeadNotesRequestSchema = z.object({
 export type UpdateLeadNotesRequest = z.infer<typeof UpdateLeadNotesRequestSchema>;
 
 export const BulkLeadActionRequestSchema = z.object({
-  leadIds: z.array(z.string()).min(1).max(200),
+  leadIds: z.array(z.string()).min(1).max(BULK_LEAD_ACTION_CHUNK),
   listId: z.string().optional(),
   leadStatus: LeadStatusEnum.optional(),
 });
