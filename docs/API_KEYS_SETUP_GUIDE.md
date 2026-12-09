@@ -1,6 +1,6 @@
 # API Keys & Full App Setup Guide (Gemini, Places, WhatsApp & MongoDB)
 
-This guide explains step-by-step how to obtain every required credential—especially your **Google Gemini API key**—and exactly where to place each key so the LeadPulse website works end-to-end.
+This guide explains step-by-step how to obtain every required credential—especially your **Google Gemini API key**—and exactly where to place each key so the FreeFinder website works end-to-end.
 
 ---
 

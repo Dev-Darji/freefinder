@@ -1,4 +1,4 @@
-# LeadPulse — Business Lead Finder & Compliant WhatsApp Outreach Platform
+# FreeFinder — Business Lead Finder & Compliant WhatsApp Outreach Platform
 
 A responsive, consent-first full-stack web platform for discovering local businesses without official websites, verifying URLs, drafting tailored English/Hindi/Gujarati proposals with Google Gemini (with human approval locks), and dispatching outreach via the official WhatsApp Cloud API.
 

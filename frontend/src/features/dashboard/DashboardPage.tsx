@@ -123,7 +123,7 @@ export function DashboardPage() {
       <div className="space-y-6">
         <PageHeader
           title="Dashboard"
-          description="Welcome to LeadPulse. Follow these three steps to launch your first compliant outreach."
+          description="Welcome to FreeFinder. Follow these three steps to launch your first compliant outreach."
           actions={
             <>
               <Button

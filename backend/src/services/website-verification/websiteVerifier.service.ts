@@ -369,7 +369,7 @@ export class WebsiteVerificationService {
         redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'LeadPulse-WebsiteVerifier/1.0 (+respectful-check)',
+          'User-Agent': 'FreeFinder-WebsiteVerifier/1.0 (+respectful-check)',
           Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
         },
       });

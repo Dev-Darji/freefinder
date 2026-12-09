@@ -79,7 +79,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-2.5">
           <BrandMark />
           <div>
-            <span className="block text-sm font-semibold tracking-tight text-text">LeadPulse</span>
+            <span className="block text-sm font-semibold tracking-tight text-text">FreeFinder</span>
             <span className="block text-[11px] text-text-muted">Outreach Operations Console</span>
           </div>
         </div>
@@ -235,7 +235,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
 
       <footer className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border pt-4 text-xs text-text-muted">
-        <span>LeadPulse Workspace</span>
+        <span>FreeFinder Workspace</span>
         <span>Official WhatsApp Cloud API • Zero automatic unsolicited sends</span>
       </footer>
     </div>

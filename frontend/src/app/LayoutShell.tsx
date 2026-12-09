@@ -48,10 +48,10 @@ const ROUTE_TITLES: Record<string, string> = {
 };
 
 function getInitials(name: string | undefined): string {
-  if (!name) return 'LP';
+  if (!name) return 'FF';
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0]?.slice(0, 2).toUpperCase() ?? 'LP';
-  return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase() || 'LP';
+  if (parts.length === 1) return parts[0]?.slice(0, 2).toUpperCase() ?? 'FF';
+  return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase() || 'FF';
 }
 
 export function LayoutShell({ children }: { children: ReactNode }) {
@@ -225,7 +225,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
     if (location.pathname.startsWith('/campaigns/')) {
       return 'Campaign Detail';
     }
-    return ROUTE_TITLES[location.pathname] ?? 'LeadPulse';
+    return ROUTE_TITLES[location.pathname] ?? 'FreeFinder';
   }, [location.pathname]);
 
   const handleGlobalSearchSubmit = (e: React.FormEvent) => {
@@ -305,7 +305,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
             {!collapsed && (
               <div className="min-w-0">
                 <span className="block truncate text-sm font-semibold tracking-tight text-text">
-                  LeadPulse
+                  FreeFinder
                 </span>
                 <span className="block truncate text-[11px] text-text-muted">Outreach Console</span>
               </div>
@@ -375,7 +375,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
               <Link to="/" className="flex items-center gap-2.5">
                 <BrandMark />
                 <div>
-                  <span className="block text-sm font-semibold text-text">LeadPulse</span>
+                  <span className="block text-sm font-semibold text-text">FreeFinder</span>
                   <span className="block text-[11px] text-text-muted">Outreach Console</span>
                 </div>
               </Link>
