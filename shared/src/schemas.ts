@@ -143,7 +143,7 @@ export const SaveDiscoveredLeadsResponseSchema = z.object({
 export type SaveDiscoveredLeadsResponse = z.infer<typeof SaveDiscoveredLeadsResponseSchema>;
 
 export const DiscoveryQuotaSchema = z.object({
-  provider: z.literal('places'),
+  provider: z.enum(['places', 'openstreetmap']),
   usedToday: z.number().int().nonnegative(),
   dailyLimit: z.number().int().positive(),
   usedThisMonth: z.number().int().nonnegative(),

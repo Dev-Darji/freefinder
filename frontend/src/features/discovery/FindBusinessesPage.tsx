@@ -650,6 +650,20 @@ export function FindBusinessesPage() {
             {!quotaQuery.data.configured && ' (Places key missing)'}
           </p>
         )}
+        {quotaQuery.data?.provider === 'openstreetmap' && (
+          <p className="text-xs text-text-muted">
+            Free search via{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              © OpenStreetMap contributors
+            </a>
+            . Fewer listings have phone numbers than Google; add a Places key for fuller results.
+          </p>
+        )}
         <Button
           type="submit"
           variant="primary"

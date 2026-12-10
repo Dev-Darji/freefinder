@@ -23,6 +23,7 @@ import {
   type ExistingLeadIdentity,
 } from './deduplication.js';
 import { GooglePlacesProvider } from './googlePlacesProvider.js';
+import { OpenStreetMapProvider } from './openStreetMapProvider.js';
 import { resolveWorkspaceCredentials } from '../settings/settings.service.js';
 import {
   assertDailyQuotaAvailable,
@@ -245,6 +246,15 @@ class MongooseDiscoveryStorageAdapter implements DiscoveryStorageAdapter {
   }
 }
 
+/** Google Places when a key is set, otherwise free OpenStreetMap search. */
+export function createDiscoveryProvider(
+  placesApiKey: string,
+  websiteVerifier: WebsiteVerificationService,
+): BusinessDiscoveryProvider {
+  const places = new GooglePlacesProvider(placesApiKey, websiteVerifier);
+  return places.isConfigured() ? places : new OpenStreetMapProvider({ websiteVerifier });
+}
+
 function getDateKeys(now: Date = new Date()): { dateKey: string; monthKey: string } {
   const iso = now.toISOString();
   return {
@@ -267,8 +277,7 @@ export class DiscoveryService {
     websiteVerifier: WebsiteVerificationService = new WebsiteVerificationService(),
   ) {
     this.hasExplicitProvider = Boolean(provider);
-    this.provider =
-      provider ?? new GooglePlacesProvider(env.GOOGLE_PLACES_API_KEY, websiteVerifier);
+    this.provider = provider ?? createDiscoveryProvider(env.GOOGLE_PLACES_API_KEY, websiteVerifier);
     this.storage = storage;
     this.dailyQuotaLimit = dailyQuotaLimit;
     this.websiteVerifier = websiteVerifier;
@@ -279,7 +288,11 @@ export class DiscoveryService {
       return this.provider;
     }
     const creds = await resolveWorkspaceCredentials(auth);
-    return new GooglePlacesProvider(creds.placesApiKey, this.websiteVerifier);
+    return createDiscoveryProvider(creds.placesApiKey, this.websiteVerifier);
+  }
+
+  private static usageOperation(provider: BusinessDiscoveryProvider): string {
+    return provider.providerName === 'places' ? 'places:searchText' : 'osm:nominatimSearch';
   }
 
   public async search(
@@ -300,13 +313,17 @@ export class DiscoveryService {
     const activeProvider = await this.getProviderForAuth(auth);
 
     let providerOutput;
+    let quotaCost = 1;
     try {
       providerOutput = await activeProvider.searchBusinesses(request);
+      // Paid Places calls count one by one; a free OpenStreetMap search counts once.
+      quotaCost =
+        activeProvider.providerName === 'places' ? Math.max(1, providerOutput.apiCallsMade) : 1;
       await this.storage.recordUsage({
         userId: auth.userId,
         workspaceId: auth.workspaceId,
-        operation: 'places:searchText',
-        requestCount: Math.max(1, providerOutput.apiCallsMade),
+        operation: DiscoveryService.usageOperation(activeProvider),
+        requestCount: quotaCost,
         dateKey,
         monthKey,
         status: 'success',
@@ -316,7 +333,7 @@ export class DiscoveryService {
       await this.storage.recordUsage({
         userId: auth.userId,
         workspaceId: auth.workspaceId,
-        operation: 'places:searchText',
+        operation: DiscoveryService.usageOperation(activeProvider),
         requestCount: 1,
         dateKey,
         monthKey,
@@ -366,7 +383,7 @@ export class DiscoveryService {
       nextPageToken: providerOutput.nextPageToken,
       deduplicatedCount,
       estimatedApiRequests,
-      quotaUsedToday: usedToday + Math.max(1, providerOutput.apiCallsMade),
+      quotaUsedToday: usedToday + quotaCost,
       quotaLimitDaily: this.dailyQuotaLimit,
     };
   }
@@ -475,7 +492,7 @@ export class DiscoveryService {
       this.getProviderForAuth(auth),
     ]);
     return {
-      provider: 'places',
+      provider: activeProvider.providerName === 'openstreetmap' ? 'openstreetmap' : 'places',
       usedToday,
       dailyLimit: this.dailyQuotaLimit,
       usedThisMonth,
