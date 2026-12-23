@@ -1,3 +1,4 @@
+import { buildWhatsAppChatUrl, toWhatsAppNumber } from '@/lib/whatsapp';
 import type { PlatformAdapter } from './types';
 
 function resolveApiBaseUrl(): string {
@@ -81,11 +82,11 @@ export const webPlatform: PlatformAdapter = {
     openExternalUrl(url: string): void {
       window.open(url, '_blank', 'noopener,noreferrer');
     },
-    openWhatsAppLink(phone: string, text?: string): void {
-      const digits = phone.replace(/\D/g, '');
-      const query = text ? `?text=${encodeURIComponent(text)}` : '';
-      const waUrl = `https://wa.me/${digits}${query}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    openWhatsAppLink(phone: string, text?: string): boolean {
+      const digits = toWhatsAppNumber(phone);
+      if (!digits) return false;
+      window.open(buildWhatsAppChatUrl(digits, text), '_blank', 'noopener,noreferrer');
+      return true;
     },
   },
 

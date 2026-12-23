@@ -15,19 +15,27 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary:
-    'bg-primary text-primary-foreground hover:bg-primary-hover border border-transparent shadow-card',
-  secondary: 'bg-surface text-text border border-border-strong hover:bg-surface-subtle shadow-card',
+  primary: cn(
+    'bg-primary bg-brand-gradient text-primary-foreground border border-transparent',
+    'shadow-glow shadow-inner-highlight hover:shadow-glow-lg hover:brightness-[1.08]',
+    'enabled:hover:-translate-y-px',
+  ),
+  secondary: cn(
+    'bg-surface text-text border border-border shadow-card',
+    'hover:border-border-strong hover:bg-surface-subtle enabled:hover:-translate-y-px',
+  ),
   ghost:
     'bg-transparent text-text-muted hover:text-text hover:bg-surface-subtle border border-transparent',
-  danger:
-    'bg-danger text-primary-foreground hover:opacity-90 border border-transparent shadow-card',
+  danger: cn(
+    'bg-danger text-primary-foreground border border-transparent shadow-card',
+    'hover:brightness-110 enabled:hover:-translate-y-px',
+  ),
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-xs gap-1.5',
-  md: 'h-10 px-4 text-sm gap-2',
-  lg: 'h-11 px-5 text-base gap-2',
+  sm: 'h-9 px-3 text-xs gap-1.5 rounded-lg',
+  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
+  lg: 'h-12 px-6 text-[15px] gap-2 rounded-xl',
 };
 
 export function Button({
@@ -54,8 +62,9 @@ export function Button({
       title={resolvedTitle}
       aria-busy={loading}
       className={cn(
-        'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-fast active:scale-[0.985]',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center font-semibold tracking-[-0.005em]',
+        'transition-all duration-fast ease-smooth active:scale-[0.97]',
+        'disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none',
         'whitespace-nowrap select-none min-h-[44px] sm:min-h-0',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],

@@ -37,10 +37,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           id={selectId}
           aria-invalid={Boolean(error)}
           className={cn(
-            'h-11 w-full appearance-none rounded-lg border bg-surface pl-3 pr-9 text-base text-text sm:h-10 sm:text-sm',
-            'transition-colors duration-fast focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25',
+            'h-11 w-full appearance-none rounded-xl border bg-surface pl-3 pr-9 text-base text-text shadow-card sm:h-10 sm:text-sm',
+            'transition-all duration-fast hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15',
             'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60',
-            error ? 'border-danger focus:border-danger' : 'border-border-strong',
+            error ? 'border-danger focus:border-danger focus:ring-danger/15' : 'border-border',
             className,
           )}
           {...props}
@@ -97,10 +97,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         maxLength={maxLength}
         aria-invalid={Boolean(error)}
         className={cn(
-          'w-full rounded-lg border bg-surface p-3 text-base text-text placeholder:text-text-muted sm:text-sm',
-          'transition-colors duration-fast focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25',
+          'w-full rounded-xl border bg-surface p-3 text-base leading-relaxed text-text shadow-card placeholder:text-text-muted sm:text-sm',
+          'transition-all duration-fast hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15',
           'disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60',
-          error ? 'border-danger focus:border-danger' : 'border-border-strong',
+          error ? 'border-danger focus:border-danger focus:ring-danger/15' : 'border-border',
           className,
         )}
         {...props}

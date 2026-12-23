@@ -40,25 +40,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={toast.id}
             role={toast.variant === 'error' ? 'alert' : 'status'}
             className={cn(
-              'pointer-events-auto flex items-start gap-3 rounded-xl border bg-surface p-3.5 shadow-popover animate-slide-up',
-              toast.variant === 'success' && 'border-status-emerald-border',
-              toast.variant === 'error' && 'border-status-rose-border',
-              toast.variant === 'info' && 'border-status-sky-border',
+              'pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-2xl border border-border bg-surface/95 p-3.5 pl-4 shadow-popover backdrop-blur animate-slide-up',
+              // Coloured edge that says the outcome at a glance.
+              'before:absolute before:inset-y-0 before:left-0 before:w-1',
+              toast.variant === 'success' && 'before:bg-success',
+              toast.variant === 'error' && 'before:bg-danger',
+              toast.variant === 'info' && 'before:bg-primary',
             )}
           >
-            <span className="mt-0.5 shrink-0">
+            <span
+              className={cn(
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl',
+                toast.variant === 'success' && 'bg-status-emerald-bg text-success',
+                toast.variant === 'error' && 'bg-status-rose-bg text-danger',
+                toast.variant === 'info' && 'bg-primary-soft text-primary',
+              )}
+            >
               {toast.variant === 'success' && (
-                <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               )}
-              {toast.variant === 'error' && (
-                <AlertCircle className="h-4 w-4 text-danger" aria-hidden="true" />
-              )}
-              {toast.variant === 'info' && (
-                <Info className="h-4 w-4 text-info" aria-hidden="true" />
-              )}
+              {toast.variant === 'error' && <AlertCircle className="h-4 w-4" aria-hidden="true" />}
+              {toast.variant === 'info' && <Info className="h-4 w-4" aria-hidden="true" />}
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-text">{toast.title}</p>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <p className="text-sm font-semibold text-text">{toast.title}</p>
               {toast.description && (
                 <p className="mt-0.5 text-xs text-text-muted">{toast.description}</p>
               )}

@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Skeleton } from '@/components/ui';
 import { AuthGate } from '@/features/auth/components/AuthGate';
+import { dismissSplash } from '@/lib/splash';
 import { platform } from '@/platform';
 import { LayoutShell } from './LayoutShell';
 import { preloadRoute, routeModules } from './routeModules';
@@ -21,9 +22,21 @@ const {
 /** Paths most likely visited next; their chunks are fetched once the browser is idle. */
 const IDLE_PREFETCH_PATHS = ['/discover', '/leads', '/studio', '/campaigns'];
 
+/** The component library sits outside the sign-in gate, so it drops the splash itself. */
+function SplashDismisser() {
+  useEffect(() => dismissSplash(), []);
+  return null;
+}
+
 function RouteLoadingFallback() {
   return (
     <div className="space-y-4" role="status" aria-label="Loading page">
+      <div
+        aria-hidden="true"
+        className="fixed inset-x-0 top-0 z-[80] h-0.5 overflow-hidden bg-primary/10"
+      >
+        <div className="h-full w-full origin-left bg-brand-gradient animate-progress-indeterminate" />
+      </div>
       <Skeleton className="h-10 w-64" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Skeleton className="h-28 w-full" />
@@ -54,6 +67,7 @@ export function AppRouter() {
           path="/components-preview"
           element={
             <Suspense fallback={<RouteLoadingFallback />}>
+              <SplashDismisser />
               <div className="min-h-[100dvh] bg-canvas p-4 sm:p-8 text-text">
                 <div className="mx-auto max-w-[1440px]">
                   <ComponentsPreviewPage />

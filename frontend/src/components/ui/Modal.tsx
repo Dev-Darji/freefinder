@@ -49,7 +49,7 @@ export function Modal({
       aria-describedby={description ? descId : undefined}
     >
       <div
-        className="fixed inset-0 bg-text/40 backdrop-blur-[1px] animate-fade-in"
+        className="fixed inset-0 bg-[rgb(9_10_20/0.45)] backdrop-blur-sm animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -59,14 +59,14 @@ export function Modal({
         className={cn(
           'relative z-10 flex h-[100dvh] w-full flex-col border-0 bg-surface shadow-popover focus:outline-none',
           'animate-slide-up sm:animate-scale-in',
-          'sm:h-auto sm:max-h-[90dvh] sm:rounded-xl sm:border sm:border-border',
+          'sm:h-auto sm:max-h-[90dvh] sm:rounded-2xl sm:border sm:border-border',
           'pt-safe pb-safe sm:pt-0 sm:pb-0',
           SIZE_CLASSES[size],
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-text">
+            <h2 id={titleId} className="text-base font-bold tracking-tight text-text">
               {title}
             </h2>
             {description && (

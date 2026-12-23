@@ -4,6 +4,9 @@ import type {
   BatchGenerateRequest,
   CreateTemplateRequest,
   GenerateMessageRequest,
+  LeadStatus,
+  MarkDraftSentRequest,
+  MarkDraftSentResponse,
   MessageDraft,
   MessageLanguage,
   MessageTemplate,
@@ -22,6 +25,16 @@ import type { AiMessageProvider } from '../ai/aiProvider.interface.js';
 import { GeminiMessageProvider } from '../ai/geminiProvider.js';
 import { buildMessageCacheKey, getMappedFeaturesForCategory } from '../ai/messageCache.js';
 import { resolveWorkspaceCredentials } from '../settings/settings.service.js';
+
+/** Statuses a lead leaves for "Contacted" once a message goes out; later ones are kept. */
+const PRE_CONTACT_STATUSES: ReadonlySet<LeadStatus> = new Set<LeadStatus>([
+  'New',
+  'Verified',
+  'Selected',
+  'Message Generated',
+  'Awaiting Approval',
+  'Eligible for Outreach',
+]);
 
 export function renderTemplateBody(params: {
   templateBody: string;
@@ -83,7 +96,7 @@ export class StudioService {
         .sort({ updatedAt: -1 })
         .lean(),
       LeadModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
-        .select({ _id: 1, name: 1, category: 1, city: 1 })
+        .select({ _id: 1, name: 1, category: 1, city: 1, phone: 1 })
         .lean(),
       this.getAiProviderForAuth(auth),
     ]);
@@ -96,6 +109,7 @@ export class StudioService {
         id: String(m._id),
         leadId: m.leadId,
         businessName: lead?.name ?? 'Business',
+        phone: lead?.phone ?? null,
         category: lead?.category ?? 'Other local businesses',
         city: lead?.city ?? '',
         suggestedFeatures: m.suggestedFeatures,
@@ -178,6 +192,7 @@ export class StudioService {
           id: String(cached._id),
           leadId: cached.leadId,
           businessName: lead.name,
+          phone: lead.phone ?? null,
           category: lead.category,
           city: lead.city,
           suggestedFeatures: cached.suggestedFeatures,
@@ -322,6 +337,7 @@ export class StudioService {
       id: String(saved._id),
       leadId: saved.leadId,
       businessName: lead.name,
+      phone: lead.phone ?? null,
       category: lead.category,
       city: lead.city,
       suggestedFeatures: saved.suggestedFeatures,
@@ -395,6 +411,7 @@ export class StudioService {
       id: String(existing._id),
       leadId: existing.leadId,
       businessName: lead?.name ?? 'Business',
+      phone: lead?.phone ?? null,
       category: lead?.category ?? 'Other local businesses',
       city: lead?.city ?? '',
       suggestedFeatures: existing.suggestedFeatures,
@@ -482,6 +499,7 @@ export class StudioService {
       id: String(existing._id),
       leadId: existing.leadId,
       businessName: lead?.name ?? 'Business',
+      phone: lead?.phone ?? null,
       category: lead?.category ?? 'Other local businesses',
       city: lead?.city ?? '',
       suggestedFeatures: existing.suggestedFeatures,
@@ -495,6 +513,89 @@ export class StudioService {
       approvedAt: existing.approvedAt ? existing.approvedAt.toISOString() : null,
       errorReason: null,
     };
+  }
+
+  /**
+   * Records that the user opened this draft in their own WhatsApp to send it.
+   * The site cannot see whether Send was pressed inside WhatsApp, so this marks the
+   * lead as contacted when the chat is handed over.
+   */
+  public async markSentViaWhatsApp(
+    auth: AuthUser,
+    draftId: string,
+    payload: MarkDraftSentRequest,
+  ): Promise<MarkDraftSentResponse> {
+    const draft = await MessageModel.findOne({
+      _id: draftId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    }).lean();
+    if (!draft) {
+      throw new AppError(404, 'DRAFT_NOT_FOUND', 'Message draft not found.');
+    }
+
+    const lead = await LeadModel.findOne({
+      _id: draft.leadId,
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+    }).lean();
+    if (!lead) {
+      throw new AppError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
+    }
+    if (!lead.phone) {
+      throw new AppError(400, 'LEAD_HAS_NO_PHONE', 'This lead has no phone number.');
+    }
+    if (lead.leadStatus === 'Opted Out') {
+      throw new AppError(409, 'LEAD_OPTED_OUT', 'This business has opted out of messages.');
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: LeadStatus = PRE_CONTACT_STATUSES.has(lead.leadStatus)
+      ? 'Contacted'
+      : lead.leadStatus;
+
+    await LeadModel.updateOne(
+      { _id: lead._id, userId: auth.userId, workspaceId: auth.workspaceId },
+      {
+        $set: { leadStatus: nextStatus, lastContactedAt: now },
+        $push: {
+          messageHistory: {
+            id: `mh-${Date.now()}`,
+            campaignId: null,
+            campaignName: 'WhatsApp (sent from your phone)',
+            body: payload.body,
+            language: draft.language,
+            direction: 'outbound',
+            deliveryStatus: 'sent',
+            timestamp: now,
+          },
+          ...(nextStatus !== lead.leadStatus
+            ? {
+                statusHistory: {
+                  id: `st-${Date.now()}`,
+                  fromStatus: lead.leadStatus,
+                  toStatus: nextStatus,
+                  changedAt: now,
+                  changedBy: 'Message Studio',
+                  note: 'Opened in WhatsApp to send.',
+                },
+              }
+            : {}),
+        },
+      },
+    );
+
+    await AuditLogModel.create({
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+      action: 'message.sent_whatsapp_manual',
+      targetType: 'message',
+      targetId: String(draft._id),
+      summary: `Opened WhatsApp chat with ${lead.name} to send the proposal`,
+      metadata: { leadId: draft.leadId },
+    });
+
+    return { leadId: draft.leadId, leadStatus: nextStatus, lastContactedAt: now };
   }
 
   public async createTemplate(

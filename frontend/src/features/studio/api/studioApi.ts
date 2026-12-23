@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   BatchGenerateItemResultSchema,
+  MarkDraftSentResponseSchema,
   MessageDraftSchema,
   MessageTemplateSchema,
   StudioDatasetResponseSchema,
@@ -11,6 +12,7 @@ import type {
   BatchGenerateRequest,
   CreateTemplateRequest,
   GenerateMessageRequest,
+  MarkDraftSentResponse,
   MessageDraft,
   MessageTemplate,
   StudioDatasetResponse,
@@ -89,6 +91,16 @@ export function useStudioMutations() {
     onSuccess: invalidate,
   });
 
+  const markSent = useMutation({
+    mutationFn: (input: { draftId: string; body: string }): Promise<MarkDraftSentResponse> =>
+      apiRequest(
+        `/api/studio/drafts/${encodeURIComponent(input.draftId)}/mark-sent`,
+        MarkDraftSentResponseSchema,
+        { method: 'POST', body: JSON.stringify({ body: input.body }) },
+      ),
+    onSuccess: invalidate,
+  });
+
   const createTemplate = useMutation({
     mutationFn: (payload: CreateTemplateRequest): Promise<MessageTemplate> =>
       apiRequest('/api/studio/templates', MessageTemplateSchema, {
@@ -114,6 +126,7 @@ export function useStudioMutations() {
     updateDraft,
     approveDraft,
     unapproveDraft,
+    markSent,
     createTemplate,
     deleteTemplate,
   };

@@ -21,7 +21,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { BrandMark } from '@/components/shared/BrandMark';
+import { BrandLogo, BrandMark } from '@/components/shared/BrandMark';
 import { Tooltip, useToast } from '@/components/ui';
 import { useAuth } from '@/features/auth/authContext';
 import { useDashboardSummary } from '@/features/dashboard/api/dashboardApi';
@@ -306,12 +306,12 @@ export function LayoutShell({ children }: { children: ReactNode }) {
             {...prefetchHandlers(item.to)}
             className={({ isActive }) =>
               cn(
-                'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-fast',
+                'group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-fast ease-smooth',
                 'min-h-[42px]',
                 isActive
-                  ? 'bg-primary-soft text-primary font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-primary'
-                  : 'text-text-muted hover:bg-surface-subtle hover:text-text',
-                isCollapsed && 'justify-center px-2',
+                  ? 'bg-primary-soft font-semibold text-primary shadow-card ring-1 ring-status-indigo-border before:absolute before:-left-2.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-brand-gradient'
+                  : 'text-text-muted hover:translate-x-0.5 hover:bg-surface-subtle hover:text-text',
+                isCollapsed && 'justify-center px-2 hover:translate-x-0',
               )
             }
             title={isCollapsed ? item.label : undefined}
@@ -352,7 +352,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
   const displayEmail = user?.email ?? '';
 
   const iconButtonClass =
-    'inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-text-muted transition-colors duration-fast hover:bg-surface-subtle hover:text-text';
+    'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-text-muted shadow-card transition-all duration-fast hover:-translate-y-px hover:border-border-strong hover:text-text';
 
   return (
     <div className="flex min-h-[100dvh] bg-canvas text-text">
@@ -370,35 +370,53 @@ export function LayoutShell({ children }: { children: ReactNode }) {
       {/* Desktop / Tablet Fixed Sidebar */}
       <aside
         className={cn(
-          'hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 z-30 border-r border-border bg-surface transition-[width] duration-normal pt-safe pb-safe',
-          collapsed ? 'w-[72px]' : 'w-[244px]',
+          'hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 z-30 border-r border-border bg-surface/85 backdrop-blur-xl transition-[width] duration-slow ease-smooth pt-safe pb-safe',
+          collapsed ? 'w-[76px]' : 'w-[252px]',
         )}
       >
         <div
           className={cn(
-            'flex h-16 items-center border-b border-border px-4',
+            'flex h-16 items-center px-4',
             collapsed ? 'justify-center' : 'justify-between',
           )}
         >
-          <Link to="/" className="flex min-w-0 items-center gap-2.5" aria-label="FreeFinder home">
-            <BrandMark />
-            {!collapsed && (
-              <div className="min-w-0">
-                <span className="block truncate text-sm font-semibold tracking-tight text-text">
-                  FreeFinder
-                </span>
-                <span className="block truncate text-[11px] text-text-muted">Outreach Console</span>
-              </div>
-            )}
+          <Link
+            to="/"
+            className="flex min-w-0 items-center rounded-xl transition-opacity hover:opacity-90"
+            aria-label="FreeFinder home"
+          >
+            <BrandLogo compact={collapsed} tagline="Prospecting workspace" markClassName="h-9 w-9" />
           </Link>
         </div>
 
-        <nav aria-label="Main navigation" className="flex-1 space-y-3 overflow-y-auto px-2.5 py-3">
+        <nav aria-label="Main navigation" className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
           {renderNavGroup(pipelineNavItems, collapsed, 'Pipeline')}
           {renderNavGroup(systemNavItems, collapsed, 'Workspace')}
         </nav>
 
-        <div className="space-y-1 border-t border-border p-2.5">
+        <div className="space-y-1 border-t border-border p-3">
+          <Link
+            to="/settings"
+            title={collapsed ? displayName : undefined}
+            className={cn(
+              'mb-1 flex items-center gap-2.5 rounded-xl p-2 transition-colors duration-fast hover:bg-surface-subtle',
+              collapsed && 'justify-center',
+            )}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-primary-foreground shadow-glow">
+              {userInitials}
+            </span>
+            {!collapsed && (
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-semibold text-text">
+                  {displayName}
+                </span>
+                {displayEmail && (
+                  <span className="block truncate text-[11px] text-text-muted">{displayEmail}</span>
+                )}
+              </span>
+            )}
+          </Link>
           <NavLink
             to="/components-preview"
             className={({ isActive }) =>
@@ -447,22 +465,18 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-text/40 backdrop-blur-[1px] animate-fade-in"
+            className="fixed inset-0 bg-[rgb(9_10_20/0.45)] backdrop-blur-sm animate-fade-in"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
           <aside
             ref={mobileNavRef}
             tabIndex={-1}
-            className="relative z-10 flex h-[100dvh] w-[272px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-popover pt-safe pb-safe animate-slide-in-left focus:outline-none"
+            className="relative z-10 flex h-[100dvh] w-[280px] max-w-[85vw] flex-col rounded-r-2xl border-r border-border bg-surface shadow-popover pt-safe pb-safe animate-slide-in-left focus:outline-none"
           >
             <div className="flex h-16 items-center justify-between border-b border-border px-4">
-              <Link to="/" className="flex items-center gap-2.5">
-                <BrandMark />
-                <div>
-                  <span className="block text-sm font-semibold text-text">FreeFinder</span>
-                  <span className="block text-[11px] text-text-muted">Outreach Console</span>
-                </div>
+              <Link to="/" className="flex items-center">
+                <BrandLogo tagline="Prospecting workspace" markClassName="h-9 w-9" />
               </Link>
               <button
                 type="button"
@@ -508,12 +522,12 @@ export function LayoutShell({ children }: { children: ReactNode }) {
       {/* Main Content Area */}
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col transition-[padding] duration-normal',
-          collapsed ? 'md:pl-[72px]' : 'md:pl-[244px]',
+          'flex min-w-0 flex-1 flex-col transition-[padding] duration-slow ease-smooth',
+          collapsed ? 'md:pl-[76px]' : 'md:pl-[252px]',
         )}
       >
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 border-b border-border bg-surface/95 pt-safe backdrop-blur">
+        <header className="sticky top-0 z-20 border-b border-border/80 bg-canvas/75 pt-safe backdrop-blur-xl backdrop-saturate-150">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -525,7 +539,10 @@ export function LayoutShell({ children }: { children: ReactNode }) {
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <span className="truncate text-base font-semibold tracking-tight text-text">
+              <Link to="/" className="shrink-0 md:hidden" aria-label="FreeFinder home">
+                <BrandMark className="h-8 w-8" />
+              </Link>
+              <span className="truncate font-display text-base font-bold tracking-tight text-text">
                 {pageTitle}
               </span>
             </div>
@@ -551,7 +568,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                   placeholder="Search leads by name, city, or phone..."
                   aria-label="Search leads"
                   aria-keyshortcuts="/"
-                  className="h-9 w-full rounded-lg border border-border bg-canvas pl-9 pr-10 text-sm text-text placeholder:text-text-muted transition-colors duration-fast focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25"
+                  className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-10 text-sm text-text shadow-card placeholder:text-text-muted transition-all duration-fast hover:border-border-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
                 />
                 <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-text-muted">
                   /
@@ -653,9 +670,9 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                   aria-label="Profile menu"
                   aria-expanded={profileOpen}
                   aria-haspopup="true"
-                  className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm transition-colors duration-fast hover:bg-surface-subtle"
+                  className="flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-2 text-sm shadow-card transition-all duration-fast hover:-translate-y-px hover:border-border-strong"
                 >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-gradient text-[11px] font-bold text-primary-foreground">
                     {userInitials}
                   </span>
                   <span className="hidden max-w-[140px] truncate text-xs font-medium text-text sm:inline">
@@ -745,15 +762,18 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           id="main-content"
           ref={mainRef}
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] focus:outline-none sm:p-6 md:pb-6"
+          className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] focus:outline-none sm:p-6 md:pb-8 lg:px-8"
         >
-          {children}
+          {/* Keyed on the route so each page fades in as it arrives. */}
+          <div key={location.pathname} className="animate-page-enter">
+            {children}
+          </div>
         </main>
 
         {/* Mobile Bottom Tab Bar (<768px) */}
         <nav
           aria-label="Quick navigation"
-          className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface/95 pb-safe backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-border bg-surface/85 pb-safe shadow-[0_-8px_24px_-16px_rgb(var(--color-shadow)/0.25)] backdrop-blur-xl md:hidden"
         >
           {bottomTabs.map((tab) => {
             const hasBadge = tab.badgeCount !== undefined && tab.badgeCount > 0;
@@ -766,10 +786,10 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 aria-label={hasBadge ? `${tab.label}, ${tab.badgeCount} awaiting approval` : undefined}
                 className={({ isActive }) =>
                   cn(
-                    'relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors duration-fast',
+                    'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors duration-fast',
                     isActive
-                      ? 'font-semibold text-primary before:absolute before:top-0 before:h-0.5 before:w-8 before:rounded-b-full before:bg-primary'
-                      : 'text-text-muted',
+                      ? 'font-semibold text-primary before:absolute before:top-0 before:h-[3px] before:w-9 before:rounded-b-full before:bg-brand-gradient'
+                      : 'text-text-muted active:text-text',
                   )
                 }
               >

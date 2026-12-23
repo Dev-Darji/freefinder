@@ -8,7 +8,6 @@ import {
   EyeOff,
   KeyRound,
   Lock,
-  RefreshCw,
   Save,
   ShieldCheck,
 } from 'lucide-react';
@@ -17,6 +16,7 @@ import type { AppSettings, IntegrationConfigItem } from '@lead-finder/shared';
 import {
   Badge,
   Button,
+  RefreshButton,
   Card,
   CardContent,
   CardDescription,
@@ -336,15 +336,12 @@ export function SettingsPage() {
                             ? `Updated ${formatRelativeTime(item.lastTestedAt)}`
                             : 'Not configured'}
                         </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={testingProvider === item.provider}
-                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                        <RefreshButton
+                          refreshing={testingProvider === item.provider}
                           onClick={() => void handleTestConnection(item)}
                         >
                           Test connection
-                        </Button>
+                        </RefreshButton>
                       </div>
                     </Card>
                   );

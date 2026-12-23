@@ -239,6 +239,8 @@ export const MessageDraftSchema = z.object({
   id: z.string(),
   leadId: z.string(),
   businessName: z.string(),
+  /** The lead's phone as listed, used to open a WhatsApp chat; null when unknown. */
+  phone: z.string().nullable(),
   category: z.string(),
   city: z.string(),
   suggestedFeatures: z.array(z.string()),
@@ -253,6 +255,19 @@ export const MessageDraftSchema = z.object({
   errorReason: z.string().nullable(),
 });
 export type MessageDraft = z.infer<typeof MessageDraftSchema>;
+
+export const MarkDraftSentRequestSchema = z.object({
+  /** The exact text handed to WhatsApp, after variables were filled in. */
+  body: z.string().trim().min(1).max(4096),
+});
+export type MarkDraftSentRequest = z.infer<typeof MarkDraftSentRequestSchema>;
+
+export const MarkDraftSentResponseSchema = z.object({
+  leadId: z.string(),
+  leadStatus: LeadStatusEnum,
+  lastContactedAt: z.string(),
+});
+export type MarkDraftSentResponse = z.infer<typeof MarkDraftSentResponseSchema>;
 
 export const MessageTemplateSchema = z.object({
   id: z.string(),

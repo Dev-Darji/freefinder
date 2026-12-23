@@ -1,20 +1,12 @@
 import { useState } from 'react';
-import {
-  Clock,
-  ExternalLink,
-  MapPin,
-  Phone,
-  PhoneOff,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { Clock, ExternalLink, MapPin, Phone, PhoneOff, ShieldCheck, Sparkles } from 'lucide-react';
 import { ConsentBasisEnum, LEAD_STATUS_TRANSITIONS, LeadStatusEnum } from '@lead-finder/shared';
 import type { ConsentBasis, Lead, LeadStatus } from '@lead-finder/shared';
 import {
   Button,
   Drawer,
   Input,
+  RefreshButton,
   Select,
   StatusPill,
   Tabs,
@@ -152,11 +144,9 @@ export function LeadDetailDrawer({
                     <span className="text-text-muted">
                       {formatRelativeTime(lead.websiteEvidence.checkedAt)}
                     </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={verifyWebsiteMutation.isPending}
-                      leftIcon={<RefreshCw className="h-3 w-3" />}
+                    <RefreshButton
+                      refreshing={verifyWebsiteMutation.isPending}
+                      iconClassName="h-3 w-3"
                       onClick={() => {
                         void verifyWebsiteMutation
                           .mutateAsync({
@@ -178,7 +168,7 @@ export function LeadDetailDrawer({
                       }}
                     >
                       Re-check
-                    </Button>
+                    </RefreshButton>
                   </div>
                 </div>
                 <p className="text-sm text-text">{lead.websiteEvidence.reason}</p>

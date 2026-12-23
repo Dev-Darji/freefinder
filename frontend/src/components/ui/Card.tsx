@@ -1,12 +1,19 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { Skeleton } from './States';
 
-export function Card({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
+export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  /** Lifts the card on hover; for cards that are clickable or invite a closer look. */
+  interactive?: boolean;
+}
+
+export function Card({ className, children, interactive = false, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-border bg-surface shadow-card transition-colors duration-fast',
+        'rounded-2xl border border-border bg-surface shadow-card transition-all duration-normal ease-smooth',
+        interactive && 'hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover',
         className,
       )}
       {...props}
@@ -26,7 +33,7 @@ export function CardHeader({ className, children, ...props }: HTMLAttributes<HTM
 
 export function CardTitle({ className, children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('text-base font-semibold text-text', className)} {...props}>
+    <h3 className={cn('text-base font-bold tracking-tight text-text', className)} {...props}>
       {children}
     </h3>
   );
@@ -66,6 +73,35 @@ export function CardFooter({ className, children, ...props }: HTMLAttributes<HTM
   );
 }
 
+export type StatCardTone = 'primary' | 'emerald' | 'amber' | 'sky' | 'violet' | 'rose';
+
+const STAT_TONE_CLASSES: Record<StatCardTone, { chip: string; glow: string }> = {
+  primary: {
+    chip: 'bg-brand-gradient text-primary-foreground shadow-glow',
+    glow: 'bg-primary/15',
+  },
+  emerald: {
+    chip: 'bg-status-emerald-bg text-status-emerald-fg ring-1 ring-status-emerald-border',
+    glow: 'bg-success/15',
+  },
+  amber: {
+    chip: 'bg-status-amber-bg text-status-amber-fg ring-1 ring-status-amber-border',
+    glow: 'bg-warning/15',
+  },
+  sky: {
+    chip: 'bg-status-sky-bg text-status-sky-fg ring-1 ring-status-sky-border',
+    glow: 'bg-info/15',
+  },
+  violet: {
+    chip: 'bg-status-violet-bg text-status-violet-fg ring-1 ring-status-violet-border',
+    glow: 'bg-accent/15',
+  },
+  rose: {
+    chip: 'bg-status-rose-bg text-status-rose-fg ring-1 ring-status-rose-border',
+    glow: 'bg-danger/15',
+  },
+};
+
 export interface StatCardProps {
   label: string;
   value: number | string | null | undefined;
@@ -73,7 +109,9 @@ export interface StatCardProps {
   icon: ReactNode;
   loading?: boolean;
   helperText?: string;
+  tone?: StatCardTone;
   className?: string;
+  style?: CSSProperties;
 }
 
 export function StatCard({
@@ -83,31 +121,48 @@ export function StatCard({
   icon,
   loading = false,
   helperText,
+  tone = 'primary',
   className,
+  style,
 }: StatCardProps) {
   const displayValue =
     loading || value === null || value === undefined ? '—' : value.toLocaleString();
+  const toneClasses = STAT_TONE_CLASSES[tone];
 
   return (
-    <Card className={cn('p-4', className)}>
-      <div className="flex items-start justify-between gap-3">
+    <Card interactive className={cn('relative overflow-hidden p-5', className)} style={style}>
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl',
+          toneClasses.glow,
+        )}
+      />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-medium text-text-muted">{label}</p>
+          <p className="truncate text-xs font-semibold uppercase tracking-wider text-text-muted">
+            {label}
+          </p>
           {loading ? (
-            <div className="mt-2 h-8 w-20 animate-pulse rounded-md bg-surface-subtle" />
+            <Skeleton className="mt-2.5 h-8 w-20" />
           ) : (
-            <p className="mt-1.5 text-2xl font-semibold tracking-tight text-text tabular-nums">
+            <p className="mt-2 font-display text-[28px] font-extrabold leading-none tracking-tight text-text tabular-nums">
               {displayValue}
             </p>
           )}
         </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+        <div
+          className={cn(
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+            toneClasses.chip,
+          )}
+        >
           {icon}
         </div>
       </div>
 
       {(trend || helperText) && !loading && (
-        <div className="mt-2.5 flex items-center gap-2 text-xs">
+        <div className="relative mt-3 flex items-center gap-2 text-xs">
           {trend && (
             <span
               className={cn(

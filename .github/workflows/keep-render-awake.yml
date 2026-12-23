@@ -1,0 +1,80 @@
+# Keep-alive pinger for the Render backend (free web services spin down after
+# 15 minutes without inbound traffic; the first request after that waits ~1 minute).
+#
+# This is the BACKUP pinger. The primary one is a cron-job.org job hitting the same URL
+# every 10 minutes at :00, :10, :20 ... (see docs/keep-alive.md). This workflow runs at
+# :03, :13, :23 ..., so together they ping about every 5 minutes, and either one alone
+# still pings well inside the 15-minute window.
+#
+# Why a backup: GitHub runs scheduled workflows on a best-effort basis. Runs can start
+# late or be dropped when Actions is busy, especially at the start of each hour, which
+# is why this schedule avoids minute 0.
+#
+# GitHub disables scheduled workflows in public repos after 60 days without repository
+# activity. If that happens, re-enable it from the Actions tab.
+
+name: Keep Render backend awake
+
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never let runs pile up: if one is still waiting on a slow wake-up, skip the next.
+concurrency:
+  group: keep-render-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEALTH_URL: https://freefinder.onrender.com/api/health
+    steps:
+      - name: Ping backend health endpoint
+        run: |
+          # A sleeping instance takes about a minute to wake, so allow a long timeout
+          # and retry a few times before reporting failure.
+          for attempt in 1 2 3; do
+            result=$(curl --silent --output /tmp/health.json \
+              --write-out '%{http_code} %{time_total}' \
+              --max-time 90 "$HEALTH_URL" || echo "000 0")
+            status=${result%% *}
+            seconds=${result##* }
+            echo "Attempt $attempt: HTTP $status in ${seconds}s"
+
+            if [ "$status" = "200" ]; then
+              uptime=$(jq -r '.data.uptimeSeconds // "n/a"' /tmp/health.json 2>/dev/null || echo "n/a")
+              database=$(jq -r '.data.database // "n/a"' /tmp/health.json 2>/dev/null || echo "n/a")
+              {
+                echo "### Backend is awake"
+                echo ""
+                echo "| Check | Value |"
+                echo "| --- | --- |"
+                echo "| Time (UTC) | $(date -u '+%Y-%m-%d %H:%M:%S') |"
+                echo "| HTTP status | $status |"
+                echo "| Response time | ${seconds}s |"
+                echo "| Attempt | $attempt of 3 |"
+                echo "| Instance uptime | ${uptime}s |"
+                echo "| Database | $database |"
+                echo ""
+                echo "A response time over ~10s means the instance was asleep and this ping woke it."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+
+          {
+            echo "### Backend did not respond"
+            echo ""
+            echo "Last attempt: HTTP $status at $(date -u '+%Y-%m-%d %H:%M:%S') UTC."
+            echo "Check the Render dashboard (Events and Logs) for a failed deploy, a crash,"
+            echo "or a suspended service (free instance hours used up)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Backend did not answer with HTTP 200 after 3 attempts (last: HTTP $status)"
+          exit 1

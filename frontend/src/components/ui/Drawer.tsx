@@ -49,7 +49,7 @@ export function Drawer({
       aria-labelledby={titleId}
     >
       <div
-        className="fixed inset-0 bg-text/35 backdrop-blur-[1px] animate-fade-in"
+        className="fixed inset-0 bg-[rgb(9_10_20/0.4)] backdrop-blur-sm animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />

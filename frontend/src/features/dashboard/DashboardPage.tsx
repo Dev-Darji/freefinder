@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -23,10 +24,13 @@ import {
   CardHeader,
   CardTitle,
   ErrorState,
+  RefreshButton,
   Skeleton,
   StatCard,
   StatusPill,
+  useToast,
 } from '@/components/ui';
+import type { StatCardTone } from '@/components/ui';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
@@ -45,7 +49,15 @@ const LeadStatusDonut = lazy(() =>
 export function DashboardPage() {
   const navigate = useNavigate();
   const { viewState, setViewState } = useAppUi();
-  const { data, isLoading, isError, error: queryError, refetch } = useDashboardSummary();
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isError,
+    error: queryError,
+    refetch,
+  } = useDashboardSummary();
+  const { pushToast } = useToast();
   const [authOpen, setAuthOpen] = useState(false);
 
   const loading = viewState === 'loading' || isLoading;
@@ -208,30 +220,40 @@ export function DashboardPage() {
 
   const stats = data?.stats;
 
-  const primaryStats = [
+  const primaryStats: Array<{
+    label: string;
+    value: number | undefined;
+    icon: ReactNode;
+    helper: string;
+    tone: StatCardTone;
+  }> = [
     {
       label: 'Discovered',
       value: stats?.discovered,
-      icon: <Compass className="h-4 w-4" />,
+      icon: <Compass className="h-[18px] w-[18px]" />,
       helper: 'Saved businesses',
+      tone: 'primary',
     },
     {
       label: 'Without websites',
       value: stats?.withoutWebsites,
-      icon: <Globe className="h-4 w-4 opacity-70" />,
+      icon: <Globe className="h-[18px] w-[18px]" />,
       helper: 'Primary outreach targets',
+      tone: 'emerald',
     },
     {
       label: 'Messages sent',
       value: stats?.messagesSent,
-      icon: <Send className="h-4 w-4" />,
+      icon: <Send className="h-[18px] w-[18px]" />,
       helper: 'Approved WhatsApp sends',
+      tone: 'sky',
     },
     {
       label: 'Interested',
       value: stats?.interested,
-      icon: <Star className="h-4 w-4" />,
+      icon: <Star className="h-[18px] w-[18px]" />,
       helper: 'Positive lead responses',
+      tone: 'amber',
     },
   ];
 
@@ -277,6 +299,26 @@ export function DashboardPage() {
         description="Real-time pipeline across discovery, verification, approvals, and WhatsApp replies."
         actions={
           <>
+            <RefreshButton
+              size="md"
+              refreshing={isFetching && !isLoading}
+              onClick={() => {
+                void refetch().then((result) => {
+                  pushToast(
+                    result.isError
+                      ? {
+                          variant: 'error',
+                          title: 'Could not refresh the dashboard',
+                          description:
+                            result.error instanceof Error ? result.error.message : undefined,
+                        }
+                      : { variant: 'success', title: 'Dashboard updated' },
+                  );
+                });
+              }}
+            >
+              Refresh
+            </RefreshButton>
             <Button
               variant="secondary"
               leftIcon={<Megaphone className="h-4 w-4" />}
@@ -300,7 +342,7 @@ export function DashboardPage() {
         aria-label="Primary metrics"
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
-        {primaryStats.map((item) => (
+        {primaryStats.map((item, idx) => (
           <StatCard
             key={item.label}
             label={item.label}
@@ -308,6 +350,9 @@ export function DashboardPage() {
             loading={loading}
             icon={item.icon}
             helperText={item.helper}
+            tone={item.tone}
+            className="animate-rise-in"
+            style={{ animationDelay: `${idx * 60}ms` }}
           />
         ))}
       </section>

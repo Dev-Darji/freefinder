@@ -21,7 +21,8 @@ export interface PlatformAdapter {
   };
   links: {
     openExternalUrl(url: string): void;
-    openWhatsAppLink(phone: string, text?: string): void;
+    /** Opens a WhatsApp chat with the text typed in; false when the phone is unusable. */
+    openWhatsAppLink(phone: string, text?: string): boolean;
   };
   files: {
     downloadTextFile(filename: string, content: string, mimeType?: string): void;

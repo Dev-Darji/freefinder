@@ -1,27 +1,31 @@
 :root {
-  /* Editorial Operations Palette — Light Theme (Warm Stone + Pine Emerald) */
-  --color-primary: 13 110 82; /* Deep Pine Emerald (#0D6E52) */
-  --color-primary-hover: 9 87 64; /* Rich Forest Hover (#095740) */
-  --color-primary-soft: 236 247 243; /* Soft Mint Tint (#ECF7F3) */
+  /* FreeFinder Palette — Light Theme (Electric Indigo + Cool Neutrals) */
+  --color-primary: 91 76 240; /* Electric Indigo (#5B4CF0) */
+  --color-primary-hover: 74 58 222; /* (#4A3ADE) */
+  --color-primary-soft: 240 238 255; /* Lavender Mist (#F0EEFF) */
   --color-primary-foreground: 255 255 255;
 
-  --color-success: 16 140 94;
-  --color-success-soft: 236 253 245;
-  --color-warning: 217 119 6; /* Deep Amber 600 */
-  --color-warning-soft: 255 251 235;
-  --color-danger: 215 38 61; /* Crisp Crimson */
-  --color-danger-soft: 255 241 242;
-  --color-info: 14 116 144; /* Deep Cyan */
-  --color-info-soft: 236 254 255;
+  /* Brand gradient stops: indigo → violet, with a cyan "discovery" highlight */
+  --color-accent: 139 92 246; /* Violet (#8B5CF6) */
+  --color-accent-2: 6 182 212; /* Cyan (#06B6D4) */
 
-  --color-surface: 255 255 255; /* Crisp Paper White */
-  --color-surface-subtle: 241 241 238; /* Warm Stone */
-  --color-canvas: 247 247 244; /* Alabaster Neutral */
-  --color-border: 228 228 223; /* Warm Hairline */
-  --color-border-strong: 204 204 196;
-  --color-text: 20 22 25; /* Carbon Ink */
-  --color-text-muted: 96 101 108; /* Neutral Slate */
-  --color-shadow: 20 22 25;
+  --color-success: 5 150 105;
+  --color-success-soft: 236 253 245;
+  --color-warning: 217 119 6; /* Amber 600 */
+  --color-warning-soft: 255 251 235;
+  --color-danger: 225 29 72; /* Rose 600 */
+  --color-danger-soft: 255 241 242;
+  --color-info: 2 132 199; /* Sky 600 */
+  --color-info-soft: 240 249 255;
+
+  --color-surface: 255 255 255;
+  --color-surface-subtle: 244 245 249;
+  --color-canvas: 248 249 252;
+  --color-border: 229 231 239;
+  --color-border-strong: 208 212 224;
+  --color-text: 14 17 30; /* Ink */
+  --color-text-muted: 98 104 126; /* Slate */
+  --color-shadow: 17 19 45;
 
   /* Status pill tokens (Section 3.5 — WCAG AA >= 4.5:1) */
   --status-slate-bg: 243 244 242;
@@ -32,13 +36,13 @@
   --status-emerald-fg: 4 120 87;
   --status-emerald-border: 167 243 208;
 
-  --status-emerald-solid-bg: 13 110 82;
+  --status-emerald-solid-bg: 5 150 105;
   --status-emerald-solid-fg: 255 255 255;
-  --status-emerald-solid-border: 9 87 64;
+  --status-emerald-solid-border: 4 120 87;
 
-  --status-indigo-bg: 236 247 243;
-  --status-indigo-fg: 13 110 82;
-  --status-indigo-border: 167 243 208;
+  --status-indigo-bg: 240 238 255;
+  --status-indigo-fg: 74 58 222;
+  --status-indigo-border: 210 204 255;
 
   --status-violet-bg: 245 243 255;
   --status-violet-fg: 109 40 217;
@@ -80,27 +84,30 @@
 }
 
 [data-theme='dark'] {
-  --color-primary: 16 155 112; /* Crisp Obsidian Emerald (#109B70) */
-  --color-primary-hover: 13 136 98;
-  --color-primary-soft: 12 43 34; /* Deep Emerald Surface */
+  --color-primary: 129 116 255; /* Luminous Indigo (#8174FF) */
+  --color-primary-hover: 146 135 255;
+  --color-primary-soft: 31 28 72; /* Deep Indigo Surface */
   --color-primary-foreground: 255 255 255;
 
-  --color-success: 52 211 153;
-  --color-success-soft: 6 78 59;
-  --color-warning: 251 191 36;
-  --color-warning-soft: 92 43 10;
-  --color-danger: 251 113 133;
-  --color-danger-soft: 112 16 44;
-  --color-info: 56 189 248;
-  --color-info-soft: 12 74 110;
+  --color-accent: 167 139 250;
+  --color-accent-2: 34 211 238;
 
-  --color-surface: 20 23 26; /* Graphite Surface */
-  --color-surface-subtle: 30 34 40;
-  --color-canvas: 11 13 15; /* True Obsidian */
-  --color-border: 38 43 50;
-  --color-border-strong: 56 63 73;
-  --color-text: 242 244 245;
-  --color-text-muted: 152 160 170;
+  --color-success: 52 211 153;
+  --color-success-soft: 6 62 47;
+  --color-warning: 251 191 36;
+  --color-warning-soft: 74 39 8;
+  --color-danger: 251 113 133;
+  --color-danger-soft: 88 16 38;
+  --color-info: 56 189 248;
+  --color-info-soft: 12 58 92;
+
+  --color-surface: 16 18 27; /* Midnight Surface */
+  --color-surface-subtle: 24 27 39;
+  --color-canvas: 9 10 16; /* Near Black */
+  --color-border: 35 39 54;
+  --color-border-strong: 52 58 78;
+  --color-text: 238 240 248;
+  --color-text-muted: 150 156 178;
   --color-shadow: 0 0 0;
 
   --status-slate-bg: 30 34 40;
@@ -115,9 +122,9 @@
   --status-emerald-solid-fg: 255 255 255;
   --status-emerald-solid-border: 52 211 153;
 
-  --status-indigo-bg: 12 43 34;
-  --status-indigo-fg: 167 243 208;
-  --status-indigo-border: 16 155 112;
+  --status-indigo-bg: 31 28 72;
+  --status-indigo-fg: 199 194 255;
+  --status-indigo-border: 76 66 180;
 
   --status-violet-bg: 46 16 101;
   --status-violet-fg: 221 214 254;

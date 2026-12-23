@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowRight,
   Eye,
   EyeOff,
+  Globe2,
+  Languages,
   Lock,
   Moon,
   RefreshCw,
@@ -11,11 +13,18 @@ import {
   Sun,
   WifiOff,
 } from 'lucide-react';
-import { BrandMark } from '@/components/shared/BrandMark';
+import { BrandLogo, BrandMark } from '@/components/shared/BrandMark';
 import { Button, Input, Skeleton, useToast } from '@/components/ui';
 import { useAppUi } from '@/hooks/useAppUi';
 import { NormalizedApiError } from '@/lib/apiClient';
+import { dismissSplash } from '@/lib/splash';
 import { useAuth } from '../authContext';
+
+const HIGHLIGHTS = [
+  { icon: Globe2, label: 'Verification', value: '4-state website check' },
+  { icon: Languages, label: 'Studio AI', value: 'EN / HI / GU drafts' },
+  { icon: ShieldCheck, label: 'Compliance', value: 'Consent + STOP log' },
+] as const;
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status, connectionError, signIn, retrySessionCheck } = useAuth();
@@ -27,6 +36,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // The startup splash covers the first session check; drop it once that check is done.
+  useEffect(() => {
+    if (status !== 'checking') dismissSplash();
+  }, [status]);
 
   if (status === 'authenticated') {
     return <>{children}</>;
@@ -74,67 +88,61 @@ export function AuthGate({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between bg-canvas px-4 py-6 text-text pt-safe pb-safe sm:px-6">
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <BrandMark />
-          <div>
-            <span className="block text-sm font-semibold tracking-tight text-text">FreeFinder</span>
-            <span className="block text-[11px] text-text-muted">Outreach Operations Console</span>
-          </div>
-        </div>
+    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-canvas px-4 py-6 text-text pt-safe pb-safe sm:px-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-dot-grid [mask-image:radial-gradient(60rem_30rem_at_30%_20%,black,transparent_75%)]"
+      />
+      <div className="relative mx-auto flex w-full max-w-5xl items-center justify-between">
+        <BrandLogo tagline="Business discovery for freelancers" markClassName="h-9 w-9" />
 
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-text-muted transition-colors duration-fast hover:bg-surface-subtle hover:text-text"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-text-muted shadow-card transition-all duration-fast hover:-translate-y-px hover:text-text"
         >
           {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
         </button>
       </div>
 
-      <div className="mx-auto my-8 grid w-full max-w-5xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-text-muted">
-            <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+      <div className="relative mx-auto my-10 grid w-full max-w-5xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
+        <div className="space-y-6 animate-rise-in lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-status-indigo-border bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Human-reviewed outreach pipeline
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
-            Find local businesses missing websites and pitch with verified clarity.
+          <h1 className="text-3xl font-extrabold leading-[1.15] tracking-tight text-text sm:text-[40px]">
+            Find local businesses <span className="text-gradient">missing a website</span> and pitch
+            them with confidence.
           </h1>
-          <p className="max-w-lg text-sm leading-relaxed text-text-muted">
-            Discover businesses with Google Places, verify URLs and directory redirects, generate
-            English, Hindi, or Gujarati proposals via Gemini AI, and send strictly after consent and
-            manual approval.
+          <p className="max-w-lg text-[15px] leading-relaxed text-text-muted">
+            Discover businesses by city and category, verify whether they really have a website,
+            draft English, Hindi or Gujarati proposals with Gemini AI, and send only after your own
+            review.
           </p>
 
-          <dl className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-            <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
-              <dt className="text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                Verification
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-text">4-state HTTP audit</dd>
-            </div>
-            <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
-              <dt className="text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                Studio AI
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-text">EN / HI / GU drafts</dd>
-            </div>
-            <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
-              <dt className="text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                Compliance
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-text">Consent + STOP log</dd>
-            </div>
+          <dl className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+            {HIGHLIGHTS.map(({ icon: Icon, label, value }) => (
+              <div
+                key={label}
+                className="rounded-xl border border-border bg-surface/80 px-3.5 py-3 shadow-card backdrop-blur"
+              >
+                <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  {label}
+                </dt>
+                <dd className="mt-1 text-sm font-semibold text-text">{value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
 
-        <div className="lg:col-span-6">
-          <div className="mx-auto w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-card sm:p-7">
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold tracking-tight text-text">
+        <div className="animate-rise-in [animation-delay:90ms] lg:col-span-6">
+          <div className="gradient-ring mx-auto w-full max-w-md rounded-2xl bg-surface p-6 shadow-popover sm:p-8">
+            <div className="mb-6">
+              <BrandMark className="mb-4 h-10 w-10" />
+              <h2 className="text-xl font-bold tracking-tight text-text">
                 Sign in to your workspace
               </h2>
               <p className="mt-1 text-xs text-text-muted">
@@ -234,7 +242,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <footer className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border pt-4 text-xs text-text-muted">
+      <footer className="relative mx-auto flex w-full max-w-5xl flex-col gap-1 border-t border-border pt-4 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
         <span>FreeFinder Workspace</span>
         <span>Official WhatsApp Cloud API • Zero automatic unsolicited sends</span>
       </footer>

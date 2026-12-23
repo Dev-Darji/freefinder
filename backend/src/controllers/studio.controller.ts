@@ -4,6 +4,7 @@ import {
   BatchGenerateRequestSchema,
   CreateTemplateRequestSchema,
   GenerateMessageRequestSchema,
+  MarkDraftSentRequestSchema,
   UpdateMessageDraftRequestSchema,
 } from '@lead-finder/shared';
 import { AppError } from '../middleware/errorHandler.js';
@@ -84,6 +85,21 @@ export function createStudioController(studioService: StudioService) {
         const id = typeof req.params.id === 'string' ? req.params.id : '';
         const draft = await studioService.setApproval(req.auth, id, false);
         sendSuccess(res, draft, 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    markSent: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        const id = typeof req.params.id === 'string' ? req.params.id : '';
+        const parsed = MarkDraftSentRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Message text is required.');
+        }
+        const result = await studioService.markSentViaWhatsApp(req.auth, id, parsed.data);
+        sendSuccess(res, result, 200);
       } catch (err) {
         next(err);
       }

@@ -18,12 +18,31 @@
     font-size: 14px;
     color: rgb(var(--color-text));
     background-color: rgb(var(--color-canvas));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11', 'ss01';
   }
 
   body {
     min-height: 100dvh;
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
+    /* Faint brand glow at the top of the canvas; content cards sit above it. */
+    background-image:
+      radial-gradient(60rem 28rem at 18% -6rem, rgb(var(--color-primary) / 0.07), transparent 70%),
+      radial-gradient(48rem 24rem at 92% -8rem, rgb(var(--color-accent-2) / 0.06), transparent 70%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family:
+      'Plus Jakarta Sans', Inter, 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui,
+      sans-serif;
+    letter-spacing: -0.015em;
   }
 
   *,
@@ -32,9 +51,77 @@
     border-color: rgb(var(--color-border));
   }
 
+  ::selection {
+    background-color: rgb(var(--color-primary) / 0.2);
+  }
+
   :focus-visible {
     outline: 2px solid rgb(var(--color-primary));
     outline-offset: 2px;
+  }
+
+  /* Slim, theme-aware scrollbars on desktop. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--color-border-strong)) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--color-border-strong));
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Gradient text for brand moments (logo word, hero headings). */
+  .text-gradient {
+    background-image: linear-gradient(
+      120deg,
+      rgb(var(--color-primary)) 0%,
+      rgb(var(--color-accent)) 55%,
+      rgb(var(--color-accent-2)) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* A 1px gradient ring around a card, drawn with a mask so the fill stays the surface. */
+  .gradient-ring {
+    position: relative;
+  }
+  .gradient-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      135deg,
+      rgb(var(--color-primary) / 0.55),
+      rgb(var(--color-accent) / 0.25) 45%,
+      rgb(var(--color-accent-2) / 0.45)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* Dotted grid used behind hero panels. */
+  .bg-dot-grid {
+    background-image: radial-gradient(rgb(var(--color-text) / 0.07) 1px, transparent 1px);
+    background-size: 18px 18px;
   }
 }
 

@@ -1,0 +1,137 @@
+#app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background:
+    radial-gradient(40rem 22rem at 50% 30%, rgba(91, 76, 240, 0.12), transparent 70%),
+    #f8f9fc;
+  color: #0e111e;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  transition:
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme='dark'] #app-splash {
+  background:
+    radial-gradient(40rem 22rem at 50% 30%, rgba(129, 116, 255, 0.18), transparent 70%),
+    #090a10;
+  color: #eef0f8;
+}
+#app-splash.is-leaving {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+#app-splash .splash-mark {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  animation: splash-in 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#app-splash .splash-mark::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 28px;
+  border: 2px solid rgba(91, 76, 240, 0.35);
+  animation: splash-ring 1.8s cubic-bezier(0, 0, 0.2, 1) 400ms infinite;
+}
+#app-splash .splash-mark svg {
+  width: 72px;
+  height: 72px;
+  filter: drop-shadow(0 14px 28px rgba(91, 76, 240, 0.45));
+}
+#app-splash .splash-name {
+  margin: 6px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  animation: splash-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+#app-splash .splash-name span {
+  background: linear-gradient(120deg, #5b4cf0, #8b5cf6 55%, #06b6d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#app-splash .splash-tagline {
+  margin: -10px 0 0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.62;
+  animation: splash-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+#app-splash .splash-bar {
+  position: relative;
+  width: 148px;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(91, 76, 240, 0.14);
+  animation: splash-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+#app-splash .splash-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5b4cf0, #8b5cf6, #06b6d4);
+  transform-origin: left;
+  animation: splash-progress 1.3s ease-in-out infinite;
+}
+@keyframes splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes splash-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes splash-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@keyframes splash-progress {
+  0% {
+    transform: translateX(-100%) scaleX(0.5);
+  }
+  50% {
+    transform: translateX(20%) scaleX(0.7);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app-splash,
+  #app-splash *,
+  #app-splash *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -67,9 +67,10 @@ export function createApp(deps: AppDependencies = {}) {
       logger,
     }),
   );
+  // Before the rate limiter: keep-alive pings must never get a 429 or use up the API budget.
+  app.use('/api/health', createHealthRouter());
   app.use('/api', apiRateLimiter);
 
-  app.use('/api/health', createHealthRouter());
   app.use('/api/auth', createAuthRouter());
   app.use('/api/discovery', createDiscoveryRouter(discoveryService));
   app.use('/api/leads', createLeadsRouter(leadService));

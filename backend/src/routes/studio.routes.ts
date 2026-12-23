@@ -3,6 +3,7 @@ import {
   BatchGenerateRequestSchema,
   CreateTemplateRequestSchema,
   GenerateMessageRequestSchema,
+  MarkDraftSentRequestSchema,
   UpdateMessageDraftRequestSchema,
 } from '@lead-finder/shared';
 import { createStudioController } from '../controllers/studio.controller.js';
@@ -38,6 +39,11 @@ export function createStudioRouter(studioService: StudioService): Router {
   router.post(
     '/drafts/:id/unapprove',
     (req, res, next) => void controller.unapproveDraft(req, res, next),
+  );
+  router.post(
+    '/drafts/:id/mark-sent',
+    validateBody(MarkDraftSentRequestSchema),
+    (req, res, next) => void controller.markSent(req, res, next),
   );
   router.post(
     '/templates',

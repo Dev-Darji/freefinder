@@ -3,9 +3,7 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2,
   CheckSquare,
-  ExternalLink,
   Filter,
   LayoutGrid,
   ListChecks,
@@ -13,8 +11,8 @@ import {
   MapPin,
   Phone,
   PhoneOff,
-  RefreshCw,
   Search,
+  SlidersHorizontal,
   Star,
   Table as TableIcon,
   X,
@@ -24,7 +22,7 @@ import type { BusinessDiscoveryItem, DiscoverySearchResponse, WebsiteStatus } fr
 import {
   Badge,
   Button,
-  Card,
+  RefreshButton,
   CardSkeleton,
   Checkbox,
   DataTable,
@@ -41,6 +39,8 @@ import {
 import type { DataTableColumn } from '@/components/ui';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
+import { DiscoveryResultCard } from './components/DiscoveryResultCard';
+import { SearchScanningPanel } from './components/SearchScanningPanel';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { SUGGESTED_CITIES } from '@/lib/cities';
@@ -59,8 +59,6 @@ import {
 
 type WebsiteFilterValue = 'ALL' | WebsiteStatus;
 type MaxResultsValue = 10 | 25 | 50 | 100;
-
-const SEARCH_STEPS = ['Finding businesses', 'Checking websites', 'Saving results'] as const;
 
 const PAGE_SIZE = 12;
 
@@ -142,15 +140,10 @@ export function FindBusinessesPage() {
   const [addToListModalOpen, setAddToListModalOpen] = useState(false);
   const [targetListId, setTargetListId] = useState('');
 
-  const [searchStepIdx, setSearchStepIdx] = useState(0);
-  const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
-      if (stepTimerRef.current !== null) {
-        globalThis.clearInterval(stepTimerRef.current);
-      }
       searchAbortRef.current?.abort();
     };
   }, []);
@@ -177,6 +170,8 @@ export function FindBusinessesPage() {
   }, [queryClient, searchId, items, totalFound, currentPage, hasMore, deduplicatedCount, savedPlaceIds]);
 
   const runSearch = async () => {
+    // One search at a time: ignore repeat submits (Enter, double click) while one is running.
+    if (searchAbortRef.current !== null) return;
     if (!city.trim()) {
       pushToast({ variant: 'error', title: 'Please enter or select a city' });
       return;
@@ -185,20 +180,10 @@ export function FindBusinessesPage() {
     setMobileFiltersOpen(false);
     setCitySuggestionsOpen(false);
     setApiError(null);
-    setSearchStepIdx(0);
     setSelectedIds(new Set());
 
-    searchAbortRef.current?.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
-
-    if (stepTimerRef.current !== null) {
-      globalThis.clearInterval(stepTimerRef.current);
-    }
-    const activeTimerId = globalThis.setInterval(() => {
-      setSearchStepIdx((prev) => (prev < 2 ? prev + 1 : prev));
-    }, 450);
-    stepTimerRef.current = activeTimerId;
 
     try {
       const response: DiscoverySearchResponse = await searchMutation.mutateAsync({
@@ -252,8 +237,6 @@ export function FindBusinessesPage() {
         });
       }
     } finally {
-      globalThis.clearInterval(activeTimerId);
-      stepTimerRef.current = null;
       if (searchAbortRef.current === controller) searchAbortRef.current = null;
     }
   };
@@ -299,6 +282,15 @@ export function FindBusinessesPage() {
         alreadyInLeads: item.alreadyInLeads || savedPlaceIds.has(item.placeId),
       })),
     [items, savedPlaceIds],
+  );
+
+  const resultCounts = useMemo(
+    () => ({
+      noWebsite: enrichedResults.filter((item) => item.websiteStatus === 'NO_WEBSITE_DETECTED')
+        .length,
+      withPhone: enrichedResults.filter((item) => Boolean(item.phone)).length,
+    }),
+    [enrichedResults],
   );
 
   const selectableResults = enrichedResults.filter((item) => !item.alreadyInLeads);
@@ -547,10 +539,10 @@ export function FindBusinessesPage() {
             aria-pressed={category === 'All'}
             onClick={() => setCategory('All')}
             className={cn(
-              'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors duration-fast sm:min-h-[30px] sm:px-2.5',
+              'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all duration-fast active:scale-95 sm:min-h-[30px] sm:px-2.5',
               category === 'All'
-                ? 'border-primary bg-primary-soft text-primary'
-                : 'border-border bg-surface text-text-muted hover:text-text',
+                ? 'border-primary/40 bg-primary-soft text-primary shadow-[0_0_0_3px_rgb(var(--color-primary)/0.08)]'
+                : 'border-border bg-surface text-text-muted hover:border-border-strong hover:text-text',
             )}
           >
             All categories
@@ -564,10 +556,10 @@ export function FindBusinessesPage() {
                 aria-pressed={active}
                 onClick={() => setCategory(cat.label)}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors duration-fast sm:min-h-[30px] sm:px-2.5',
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all duration-fast active:scale-95 sm:min-h-[30px] sm:px-2.5',
                   active
-                    ? 'border-primary bg-primary-soft text-primary'
-                    : 'border-border bg-surface text-text-muted hover:text-text',
+                    ? 'border-primary/40 bg-primary-soft text-primary shadow-[0_0_0_3px_rgb(var(--color-primary)/0.08)]'
+                    : 'border-border bg-surface text-text-muted hover:border-border-strong hover:text-text',
                 )}
               >
                 <CategoryIcon iconName={cat.iconName} className="h-3.5 w-3.5" />
@@ -667,11 +659,12 @@ export function FindBusinessesPage() {
         <Button
           type="submit"
           variant="primary"
+          size="lg"
           className="w-full"
           leftIcon={<Search className="h-4 w-4" />}
           loading={searchMutation.isPending}
         >
-          Search
+          {searchMutation.isPending ? 'Searching…' : 'Search businesses'}
         </Button>
       </div>
     </form>
@@ -681,7 +674,7 @@ export function FindBusinessesPage() {
     <div className={cn('space-y-6', selectedIds.size > 0 ? 'pb-40 md:pb-24' : 'pb-4')}>
       <PageHeader
         title="Find Businesses"
-        description="Search live via Google Places API, deduplicate across saved leads, and inspect website evidence."
+        description="Search any city for local businesses, spot the ones without a website, and save them as leads."
         actions={
           <div className="flex items-center gap-2">
             {quotaQuery.error instanceof NormalizedApiError &&
@@ -703,15 +696,15 @@ export function FindBusinessesPage() {
             >
               Filters
             </Button>
-            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+            <div className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-card">
               <button
                 type="button"
                 aria-label="Card view"
                 aria-pressed={viewMode === 'cards'}
                 onClick={() => setViewMode('cards')}
                 className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
-                  viewMode === 'cards' ? 'bg-primary-soft text-primary' : 'text-text-muted',
+                  'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors duration-fast',
+                  viewMode === 'cards' ? 'bg-primary-soft text-primary' : 'text-text-muted hover:text-text',
                 )}
               >
                 <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
@@ -723,8 +716,8 @@ export function FindBusinessesPage() {
                 aria-pressed={viewMode === 'table'}
                 onClick={() => setViewMode('table')}
                 className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium',
-                  viewMode === 'table' ? 'bg-primary-soft text-primary' : 'text-text-muted',
+                  'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors duration-fast',
+                  viewMode === 'table' ? 'bg-primary-soft text-primary' : 'text-text-muted hover:text-text',
                 )}
               >
                 <TableIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -736,46 +729,28 @@ export function FindBusinessesPage() {
       />
 
       {searchMutation.isPending && (
-        <Card className="border-primary/40 bg-primary-soft/40 p-4" role="status" aria-live="polite">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-text">{SEARCH_STEPS[searchStepIdx]}...</p>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
-                {SEARCH_STEPS.map((label, idx) => (
-                  <span
-                    key={label}
-                    className={cn(
-                      'inline-flex items-center gap-1',
-                      idx <= searchStepIdx && 'font-medium text-primary',
-                    )}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    {label}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<X className="h-3.5 w-3.5" />}
-              onClick={cancelSearch}
-            >
-              Cancel
-            </Button>
-          </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-normal"
-              style={{ width: `${((searchStepIdx + 1) / SEARCH_STEPS.length) * 100}%` }}
-            />
-          </div>
-        </Card>
+        <SearchScanningPanel
+          city={city.trim()}
+          category={category}
+          radiusKm={radiusKm}
+          onCancel={cancelSearch}
+        />
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <aside className="hidden lg:block lg:col-span-4 xl:col-span-3">
-          <Card className="sticky top-20 p-5">{filterPanelContent}</Card>
+          <div className="gradient-ring sticky top-20 rounded-2xl bg-surface p-5 shadow-card">
+            <div className="mb-5 flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary bg-brand-gradient text-white shadow-glow">
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-display text-sm font-bold text-text">Search criteria</p>
+                <p className="text-xs text-text-muted">Where and what to look for</p>
+              </div>
+            </div>
+            {filterPanelContent}
+          </div>
         </aside>
 
         <div className="lg:col-span-8 xl:col-span-9 space-y-4">
@@ -822,18 +797,52 @@ export function FindBusinessesPage() {
             <EmptyState
               icon={<Search className="h-6 w-6" />}
               title="Ready to discover local businesses"
-              description="Select a city, category, and radius on the left, then click Search to query Google Places and check website status."
+              description="Pick a city, category and radius, then press Search. We list local businesses and check which ones have no website."
               actionLabel="Search now"
               onAction={() => void runSearch()}
             />
           ) : (
             <>
+              <div className="flex flex-wrap items-center gap-2 animate-fade-in">
+                {[
+                  {
+                    label: 'Found',
+                    value: totalFound,
+                    className: 'border-primary/20 bg-primary-soft text-primary',
+                  },
+                  {
+                    label: 'No website',
+                    value: resultCounts.noWebsite,
+                    className:
+                      'border-status-emerald-border bg-status-emerald-bg text-status-emerald-fg',
+                  },
+                  {
+                    label: 'With phone',
+                    value: resultCounts.withPhone,
+                    className: 'border-status-sky-border bg-status-sky-bg text-status-sky-fg',
+                  },
+                ].map((chip) => (
+                  <span
+                    key={chip.label}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium',
+                      chip.className,
+                    )}
+                  >
+                    <strong className="font-display text-sm font-bold tabular-nums">
+                      {chip.value}
+                    </strong>
+                    {chip.label}
+                  </span>
+                ))}
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
                 <span>
                   Showing{' '}
                   <strong className="font-medium text-text">{enrichedResults.length}</strong> of{' '}
                   <strong className="font-medium text-text">{totalFound}</strong> businesses
                   {deduplicatedCount > 0 && ` (${deduplicatedCount} duplicate(s) filtered)`}
+                  {enrichedResults.length < totalFound && ' · counts above cover loaded results'}
                 </span>
                 {selectableResults.length > 0 && (
                   <Button
@@ -857,90 +866,19 @@ export function FindBusinessesPage() {
                   getRowLabel={(r) => r.name}
                 />
               ) : (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {enrichedResults.map((item) => {
-                    const isChecked = selectedIds.has(item.id);
-                    return (
-                      <Card
-                        key={item.id}
-                        className={cn(
-                          'flex flex-col justify-between p-4 transition-colors duration-fast',
-                          isChecked && 'border-primary bg-primary-soft/25',
-                        )}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <h3 className="truncate text-base font-semibold text-text">
-                                {item.name}
-                              </h3>
-                              <p className="text-xs text-text-muted">{item.category}</p>
-                            </div>
-                            {item.alreadyInLeads ? (
-                              <Badge tone="indigo">In your leads</Badge>
-                            ) : (
-                              <Checkbox
-                                checked={isChecked}
-                                onChange={(checked) => toggleSelect(item, checked)}
-                                ariaLabel={`Save ${item.name} to leads`}
-                              />
-                            )}
-                          </div>
-
-                          <p className="mt-2.5 flex items-start gap-1.5 text-xs text-text-muted">
-                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{item.address}</span>
-                          </p>
-
-                          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-                            {item.phone ? (
-                              <span className="inline-flex items-center gap-1 text-text tabular-nums">
-                                <Phone className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-                                {item.phone}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-text-muted">
-                                <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
-                                No phone
-                              </span>
-                            )}
-                            {item.rating !== null && (
-                              <span className="inline-flex items-center gap-1 font-medium text-text tabular-nums">
-                                <Star
-                                  className="h-3.5 w-3.5 text-warning fill-warning"
-                                  aria-hidden="true"
-                                />
-                                {item.rating.toFixed(1)}
-                                {item.reviewCount !== null && (
-                                  <span className="text-text-muted">({item.reviewCount})</span>
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                          <StatusPill kind="website" status={item.websiteStatus} />
-                          <div className="flex items-center gap-3 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setEvidenceItem(item)}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              Check evidence
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => platform.links.openExternalUrl(item.mapLink)}
-                              className="inline-flex items-center gap-1 text-text-muted hover:text-text min-h-[36px]"
-                            >
-                              Map <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </Card>
-                    );
-                  })}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                  {enrichedResults.map((item, idx) => (
+                    <DiscoveryResultCard
+                      key={item.id}
+                      item={item}
+                      selected={selectedIds.has(item.id)}
+                      onToggle={(checked) => toggleSelect(item, checked)}
+                      onShowEvidence={() => setEvidenceItem(item)}
+                      onOpenMap={() => platform.links.openExternalUrl(item.mapLink)}
+                      // Stagger only within the newest page so "Load more" animates too.
+                      style={{ animationDelay: `${Math.min(idx % PAGE_SIZE, 8) * 40}ms` }}
+                    />
+                  ))}
                 </div>
               )}
 
@@ -964,7 +902,7 @@ export function FindBusinessesPage() {
         <div
           role="region"
           aria-label="Selected businesses"
-          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2.5 shadow-popover animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
+          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface/95 px-3 py-2.5 shadow-popover backdrop-blur-xl animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
         >
           <span className="text-sm font-medium text-text tabular-nums">
             <strong className="text-primary">{selectedIds.size}</strong> business
@@ -1015,11 +953,8 @@ export function FindBusinessesPage() {
         footer={
           <div className="flex w-full items-center justify-between gap-2">
             {evidenceItem && (
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={verifyMutation.isPending}
-                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              <RefreshButton
+                refreshing={verifyMutation.isPending}
                 onClick={() => {
                   const target = evidenceItem;
                   void verifyMutation
@@ -1054,7 +989,7 @@ export function FindBusinessesPage() {
                 }}
               >
                 Re-check website
-              </Button>
+              </RefreshButton>
             )}
             <Button variant="primary" onClick={() => setEvidenceItem(null)}>
               Close

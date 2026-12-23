@@ -9,6 +9,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Send,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -54,6 +55,8 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/formatters';
+import { toWhatsAppNumber } from '@/lib/whatsapp';
+import { platform } from '@/platform';
 import { useAppUi } from '@/hooks/useAppUi';
 import { useStudioDataset, useStudioMutations } from './api/studioApi';
 
@@ -184,6 +187,35 @@ export function MessageStudioPage() {
       .replace(/\{\{city\}\}/g, activeDraft.city)
       .replace(/\{\{features\}\}/g, features);
   }, [activeDraft, currentEditorBody]);
+
+  const activeDraftPhone = toWhatsAppNumber(activeDraft?.phone);
+  const activeLeadOptedOut = Boolean(
+    activeDraft &&
+    leadsQuery.data?.items.some((l) => l.id === activeDraft.leadId && l.leadStatus === 'Opted Out'),
+  );
+
+  const handleSendOnWhatsApp = (draft: MessageDraft) => {
+    const text = resolvedPreviewText.trim();
+    // Open WhatsApp first, inside the click, or the browser blocks it as a popup.
+    if (!draft.phone || !text || !platform.links.openWhatsAppLink(draft.phone, text)) {
+      pushToast({
+        variant: 'error',
+        title: 'Could not open WhatsApp',
+        description: 'This business has no usable phone number.',
+      });
+      return;
+    }
+    void mutations.markSent
+      .mutateAsync({ draftId: draft.id, body: text })
+      .then(() =>
+        pushToast({
+          variant: 'success',
+          title: 'Opened in WhatsApp',
+          description: `Press Send in WhatsApp. ${draft.businessName} is marked as contacted.`,
+        }),
+      )
+      .catch((err: unknown) => handleApiError(err, 'Could not record the message'));
+  };
 
   const handleApiError = (err: unknown, title: string) => {
     if (err instanceof NormalizedApiError && err.code === 'UNAUTHORIZED') {
@@ -840,6 +872,33 @@ export function MessageStudioPage() {
                       >
                         {isLocked ? 'Approved' : 'Approve'}
                       </Button>
+                    </div>
+
+                    <div className="space-y-1.5 rounded-lg border border-border bg-canvas p-3">
+                      <Button
+                        variant="primary"
+                        className="w-full"
+                        loading={mutations.markSent.isPending}
+                        disabled={
+                          !activeDraftPhone || activeLeadOptedOut || !resolvedPreviewText.trim()
+                        }
+                        disabledReason={
+                          !activeDraftPhone
+                            ? 'This business has no usable phone number'
+                            : activeLeadOptedOut
+                              ? 'This business opted out of messages'
+                              : 'Message cannot be empty'
+                        }
+                        leftIcon={<Send className="h-4 w-4" />}
+                        onClick={() => handleSendOnWhatsApp(activeDraft)}
+                      >
+                        Send on WhatsApp
+                      </Button>
+                      <p className="text-xs text-text-muted">
+                        {activeDraftPhone
+                          ? `Opens your WhatsApp with this message typed for +${activeDraftPhone}. Tap Send there.`
+                          : 'No phone number for this business, so it cannot be messaged.'}
+                      </p>
                     </div>
                   </CardContent>
                 </>

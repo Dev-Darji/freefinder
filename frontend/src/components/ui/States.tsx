@@ -8,8 +8,10 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-lg bg-surface-subtle', className)}
-    />
+      className={cn('relative overflow-hidden rounded-lg bg-surface-subtle', className)}
+    >
+      <span className="absolute inset-0 -translate-x-full animate-shimmer bg-shimmer" />
+    </div>
   );
 }
 
@@ -25,13 +27,13 @@ export function TextSkeleton({ lines = 3 }: { lines?: number }) {
 
 export function CardSkeleton() {
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 shadow-card" aria-hidden="true">
+    <div className="rounded-2xl border border-border bg-surface p-5 shadow-card" aria-hidden="true">
       <div className="flex items-start justify-between">
-        <div className="space-y-2 flex-1">
+        <div className="space-y-2.5 flex-1">
           <Skeleton className="h-3.5 w-28" />
           <Skeleton className="h-7 w-16" />
         </div>
-        <Skeleton className="h-9 w-9 rounded-lg" />
+        <Skeleton className="h-10 w-10 rounded-xl" />
       </div>
       <Skeleton className="mt-4 h-3 w-32" />
     </div>
@@ -40,7 +42,7 @@ export function CardSkeleton() {
 
 export function TableSkeleton({ rows = 5, cols = 6 }: { rows?: number; cols?: number }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
       <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
         <div
           className="grid gap-4"
@@ -90,17 +92,23 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-surface px-6 py-12 text-center',
+        'relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border-strong bg-surface px-6 py-14 text-center animate-fade-in',
         className,
       )}
     >
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-dot-grid [mask-image:radial-gradient(22rem_12rem_at_50%_35%,black,transparent_75%)]"
+      />
+      <div className="relative mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-soft text-primary ring-1 ring-status-indigo-border animate-float">
         {icon ?? <Inbox className="h-6 w-6" aria-hidden="true" />}
       </div>
-      <h3 className="text-base font-semibold text-text">{title}</h3>
-      <p className="mt-1.5 max-w-md text-sm text-text-muted">{description}</p>
+      <h3 className="relative text-base font-bold text-text">{title}</h3>
+      <p className="relative mt-1.5 max-w-md text-sm leading-relaxed text-text-muted">
+        {description}
+      </p>
       {(actionLabel || secondaryAction) && (
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        <div className="relative mt-6 flex flex-wrap items-center justify-center gap-3">
           {actionLabel && onAction && (
             <Button variant="primary" onClick={onAction}>
               {actionLabel}
@@ -118,6 +126,8 @@ export interface ErrorStateProps {
   message: string;
   technicalDetail?: string;
   onRetry?: () => void;
+  /** True while the retry request runs: spins the icon and blocks repeat clicks. */
+  retrying?: boolean;
   className?: string;
 }
 
@@ -126,6 +136,7 @@ export function ErrorState({
   message,
   technicalDetail,
   onRetry,
+  retrying = false,
   className,
 }: ErrorStateProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -134,20 +145,27 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-center justify-center rounded-xl border border-status-rose-border bg-surface px-6 py-10 text-center',
+        'flex flex-col items-center justify-center rounded-2xl border border-status-rose-border bg-surface px-6 py-12 text-center animate-fade-in',
         className,
       )}
     >
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft text-danger">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-danger-soft text-danger ring-1 ring-status-rose-border">
         <AlertCircle className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-text">{title}</h3>
+      <h3 className="text-base font-bold text-text">{title}</h3>
       <p className="mt-1.5 max-w-md text-sm text-text-muted">{message}</p>
 
       <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
         {onRetry && (
-          <Button variant="primary" leftIcon={<RefreshCw className="h-4 w-4" />} onClick={onRetry}>
-            Try again
+          <Button
+            variant="primary"
+            leftIcon={
+              <RefreshCw className={cn('h-4 w-4', retrying && 'animate-spin')} aria-hidden="true" />
+            }
+            disabled={retrying}
+            onClick={onRetry}
+          >
+            {retrying ? 'Retrying…' : 'Try again'}
           </Button>
         )}
         {technicalDetail && (

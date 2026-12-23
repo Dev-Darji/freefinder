@@ -26,7 +26,7 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        'mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+        'mb-7 flex flex-col gap-4 animate-page-enter sm:flex-row sm:items-end sm:justify-between',
         className,
       )}
     >
@@ -50,8 +50,12 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <h1 className="text-xl font-semibold tracking-tight text-text sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
+        <h1 className="text-2xl font-extrabold tracking-tight text-text sm:text-[28px] sm:leading-9">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">{description}</p>
+        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
     </div>

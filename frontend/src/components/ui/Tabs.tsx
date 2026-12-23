@@ -43,10 +43,11 @@ export function Tabs({ items, activeId, onChange, className }: TabsProps) {
               }
             }}
             className={cn(
-              'relative inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors duration-fast',
+              'relative inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-sm font-semibold transition-colors duration-fast',
+              'after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-full after:bg-brand-gradient after:transition-transform after:duration-normal after:ease-smooth',
               active
-                ? 'text-primary after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-primary'
-                : 'text-text-muted hover:text-text',
+                ? 'text-primary after:scale-x-100'
+                : 'text-text-muted after:scale-x-0 hover:text-text',
             )}
           >
             {item.icon && <span className="shrink-0">{item.icon}</span>}
