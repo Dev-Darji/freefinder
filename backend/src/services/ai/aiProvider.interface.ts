@@ -3,10 +3,11 @@ import type { GeminiProposalOutput, MessageLanguage, MessageTone } from '@lead-f
 export interface AiGenerationInput {
   businessName: string;
   category: string;
-  city: string;
   features: readonly string[];
   language: MessageLanguage;
   tone: MessageTone;
+  /** The draft being replaced on "Regenerate"; the new one must read differently. */
+  avoidMessage?: string;
 }
 
 export interface AiMessageProvider {

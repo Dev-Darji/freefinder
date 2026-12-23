@@ -49,20 +49,56 @@ export function renderTemplateBody(params: {
     .replace(/\{\{features\}\}/g, joinedFeatures);
 }
 
-export function buildBuiltinFallbackTemplate(language: MessageLanguage, tone: MessageTone): string {
-  if (language === 'Hindi') {
-    return tone === 'Friendly'
-      ? 'नमस्ते *{{business_name}}*! हम {{city}} के स्थानीय बिज़नेस के लिए *{{features}}* के साथ साफ़ वेबसाइट बनाते हैं।\n\nक्या आप 2 मिनट का डेमो देखना चाहेंगे? बंद करने के लिए STOP लिखें।'
-      : 'नमस्ते *{{business_name}}*,\n\nहम {{city}} में व्यवसायों के लिए *{{features}}* वाली पेशेवर वेबसाइट बनाते हैं। यदि आप एक छोटा डेमो देखना चाहें, तो हाँ लिखें। बंद करने हेतु STOP भेजें।';
-  }
-  if (language === 'Gujarati') {
-    return tone === 'Friendly'
-      ? 'નમસ્તે *{{business_name}}*! અમે {{city}} ના બિઝનેસ માટે *{{features}}* સાથેની વેબસાઇટ બનાવીએ છીએ.\n\nશું આપ 2 મિનિટનો ડેમો જોવા માંગશો? બંધ કરવા STOP લખી મોકલો.'
-      : 'નમસ્તે *{{business_name}}*,\n\nઅમે {{city}} માં સ્થાનિક બિઝનેસ માટે *{{features}}* સાથે પ્રોફેશનલ વેબસાઇટ બનાવીએ છીએ. ડેમો જોવા માટે હા લખો. બંધ કરવા STOP મોકલો.';
-  }
-  return tone === 'Friendly'
-    ? 'Hello *{{business_name}}*! We help businesses in {{city}} build clean websites featuring *{{features}}*.\n\nWould you like to see a quick demo? Reply STOP to opt out.'
-    : 'Hello *{{business_name}}*,\n\nWe design reliable websites for businesses in {{city}} with *{{features}}* so local customers can easily reach you.\n\nReply YES to see a sample. Reply STOP to opt out.';
+/**
+ * Built-in drafts used when Gemini is unavailable. Several per language and tone so
+ * "Regenerate" still gives a different message. No location on purpose.
+ */
+export const BUILTIN_FALLBACK_TEMPLATES: Record<
+  MessageLanguage,
+  Record<MessageTone, readonly string[]>
+> = {
+  English: {
+    Friendly: [
+      "Hi *{{business_name}}*! 👋 I was looking for businesses like yours on Google and noticed you don't have a website yet.\n\nA simple site lets new customers see what you offer and message you on WhatsApp in one tap.\n\nCan I make a free sample homepage for you to look at?\n\nReply STOP to opt out.",
+      "Hi *{{business_name}}*! Most customers now check a business online before they visit or call, and right now they can't find a website for you.\n\nI build clean, mobile-friendly websites with {{features}}.\n\nWould you like to see a quick sample?\n\nReply STOP to opt out.",
+      'Hello *{{business_name}}*! When someone searches for a place like yours, the businesses with a website usually get the call first.\n\nI can set up a simple site that looks great on phones and is easy to update.\n\nShall I send you a free demo?\n\nReply STOP to opt out.',
+    ],
+    Professional: [
+      "Hello *{{business_name}}*,\n\nI noticed your business doesn't have a website yet. Many new customers look a business up online before contacting it, and a website helps them trust you and reach you quickly.\n\nMay I share a free sample design for your business?\n\nReply STOP to opt out.",
+      "Hello *{{business_name}}*,\n\nA professional website helps new customers find your business, see your services and contact you directly on WhatsApp.\n\nI'd be happy to prepare a free sample homepage, with no obligation. Would that be useful?\n\nReply STOP to opt out.",
+      'Hello *{{business_name}}*,\n\nCustomers searching online tend to choose the businesses they can see clearly, and at the moment there is no website for yours.\n\nI build simple, fast websites with {{features}}. Would you be open to a quick look at a free demo?\n\nReply STOP to opt out.',
+    ],
+  },
+  Hindi: {
+    Friendly: [
+      'नमस्ते *{{business_name}}*! 👋 हमने देखा कि आपकी अभी कोई website नहीं है।\n\nआजकल ज़्यादातर ग्राहक पहले Google पर देखते हैं, फिर कॉल करते हैं। एक simple website से वे आपकी सर्विस देख पाएँगे और सीधे WhatsApp पर मैसेज कर पाएँगे।\n\nक्या हम आपके लिए एक free sample design बना दें?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+      'नमस्ते *{{business_name}}*! जब कोई आपके जैसा बिज़नेस online ढूँढता है, तो website वाले बिज़नेस को पहले कॉल आता है।\n\nहम mobile पर अच्छी दिखने वाली आसान website बनाते हैं, जिसमें {{features}} हो।\n\nएक छोटा demo देखना चाहेंगे?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+    ],
+    Professional: [
+      'नमस्ते *{{business_name}}*,\n\nहमने देखा कि आपके बिज़नेस की अभी कोई website नहीं है। नए ग्राहक अक्सर पहले online जानकारी देखते हैं, और website से उनका भरोसा बढ़ता है।\n\nक्या हम आपके लिए एक free sample design भेजें?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+      'नमस्ते *{{business_name}}*,\n\nएक professional website से नए ग्राहक आपकी सेवाएँ देख सकते हैं और सीधे WhatsApp पर संपर्क कर सकते हैं।\n\nबिना किसी obligation के, हम आपके लिए एक free sample homepage बना सकते हैं। क्या आप देखना चाहेंगे?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+    ],
+  },
+  Gujarati: {
+    Friendly: [
+      'નમસ્તે *{{business_name}}*! 👋 મેં જોયું કે તમારી હજી કોઈ website નથી.\n\nઆજકાલ મોટાભાગના ગ્રાહકો પહેલા Google પર જુએ છે, પછી કૉલ કરે છે. એક સરળ website થી તેઓ તમારી સર્વિસ જોઈ શકશે અને સીધો WhatsApp પર મેસેજ કરી શકશે.\n\nશું હું તમારા માટે એક free sample design બનાવી આપું?\n\nમેસેજ બંધ કરવા STOP લખો.',
+      'નમસ્તે *{{business_name}}*! કોઈ તમારા જેવો બિઝનેસ online શોધે ત્યારે website વાળા બિઝનેસને પહેલો કૉલ આવે છે.\n\nહું mobile પર સરસ દેખાય એવી સરળ website બનાવું છું, જેમાં {{features}} હોય.\n\nએક નાનો demo જોવો ગમશે?\n\nમેસેજ બંધ કરવા STOP લખો.',
+    ],
+    Professional: [
+      'નમસ્તે *{{business_name}}*,\n\nમેં જોયું કે તમારા બિઝનેસની હજી કોઈ website નથી. નવા ગ્રાહકો ઘણીવાર પહેલા online માહિતી જુએ છે, અને website થી તેમનો વિશ્વાસ વધે છે.\n\nશું હું તમારા માટે એક free sample design મોકલું?\n\nમેસેજ બંધ કરવા STOP લખો.',
+      'નમસ્તે *{{business_name}}*,\n\nએક professional website થી નવા ગ્રાહકો તમારી સેવાઓ જોઈ શકે છે અને સીધો WhatsApp પર સંપર્ક કરી શકે છે.\n\nકોઈ બંધન વગર, હું તમારા માટે એક free sample homepage બનાવી શકું. શું તમે જોવા માંગશો?\n\nમેસેજ બંધ કરવા STOP લખો.',
+    ],
+  },
+};
+
+export function buildBuiltinFallbackTemplate(
+  language: MessageLanguage,
+  tone: MessageTone,
+  random: () => number = Math.random,
+): string {
+  const variants = BUILTIN_FALLBACK_TEMPLATES[language][tone];
+  const index = Math.floor(random() * variants.length) % variants.length;
+  return variants[index] ?? variants[0] ?? '';
 }
 
 export class StudioService {
@@ -209,6 +245,16 @@ export class StudioService {
       }
     }
 
+    // On "Regenerate", the current draft is what the user rejected: the new one must differ.
+    const previousBody = request.forceRegenerate
+      ? ((
+          await MessageModel.findOne(
+            { userId: auth.userId, workspaceId: auth.workspaceId, leadId: String(lead._id) },
+            { body: 1 },
+          ).lean()
+        )?.body ?? '')
+      : '';
+
     let source: 'ai' | 'template' = 'template';
     let body = '';
     let templateId: string | null = null;
@@ -226,10 +272,10 @@ export class StudioService {
         const aiResult = await activeAiProvider.generateMessage({
           businessName: lead.name,
           category: lead.category,
-          city: lead.city,
           features,
           language: request.language,
           tone: request.tone,
+          avoidMessage: previousBody || undefined,
         });
         source = 'ai';
         body = aiResult.message;
@@ -278,15 +324,19 @@ export class StudioService {
           language: request.language,
         }).lean());
 
-      const templateBody =
-        matchedTemplate?.body ?? buildBuiltinFallbackTemplate(request.language, request.tone);
       templateId = matchedTemplate ? String(matchedTemplate._id) : null;
-      body = renderTemplateBody({
-        templateBody,
-        businessName: lead.name,
-        city: lead.city,
-        features,
-      });
+      const render = (templateBody: string) =>
+        renderTemplateBody({ templateBody, businessName: lead.name, city: lead.city, features });
+
+      if (matchedTemplate) {
+        body = render(matchedTemplate.body);
+      } else {
+        // Pick a built-in variant that differs from the draft being replaced.
+        body = render(buildBuiltinFallbackTemplate(request.language, request.tone));
+        for (let attempt = 0; attempt < 6 && previousBody && body === previousBody; attempt += 1) {
+          body = render(buildBuiltinFallbackTemplate(request.language, request.tone));
+        }
+      }
       source = 'template';
     }
 

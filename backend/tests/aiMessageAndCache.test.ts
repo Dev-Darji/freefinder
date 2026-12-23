@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../src/middleware/errorHandler.js';
-import { GeminiMessageProvider } from '../src/services/ai/geminiProvider.js';
+import { GeminiMessageProvider, buildProposalPrompt } from '../src/services/ai/geminiProvider.js';
 import {
   buildMessageCacheKey,
   getMappedFeaturesForCategory,
 } from '../src/services/ai/messageCache.js';
 import {
+  BUILTIN_FALLBACK_TEMPLATES,
   buildBuiltinFallbackTemplate,
   renderTemplateBody,
 } from '../src/services/studio/studio.service.js';
@@ -73,7 +74,6 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     const result = await provider.generateMessage({
       businessName: 'Royal Spice Restaurant',
       category: 'Restaurants',
-      city: 'Surat',
       features: ['Digital Menu', 'Food Gallery'],
       language: 'English',
       tone: 'Friendly',
@@ -94,7 +94,6 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
       quotaProvider.generateMessage({
         businessName: 'Royal Spice',
         category: 'Restaurants',
-        city: 'Surat',
         features: ['Digital Menu'],
         language: 'Hindi',
         tone: 'Professional',
@@ -102,18 +101,112 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     ).rejects.toThrow(AppError);
   });
 
-  it('renders multilingual fallback templates cleanly with STOP line', () => {
+  it('renders every built-in fallback with the business name and STOP line, and no location', () => {
     for (const lang of ['English', 'Hindi', 'Gujarati'] as const) {
-      const tpl = buildBuiltinFallbackTemplate(lang, 'Friendly');
-      const rendered = renderTemplateBody({
-        templateBody: tpl,
-        businessName: 'Royal Spice',
-        city: 'Surat',
-        features: ['Digital menu', 'Food gallery'],
-      });
-      expect(rendered).toContain('Royal Spice');
-      expect(rendered).toContain('Surat');
-      expect(rendered).toContain('STOP');
+      for (const tone of ['Friendly', 'Professional'] as const) {
+        const variants = BUILTIN_FALLBACK_TEMPLATES[lang][tone];
+        expect(variants.length).toBeGreaterThanOrEqual(2);
+        for (const tpl of variants) {
+          expect(tpl).not.toContain('{{city}}');
+          const rendered = renderTemplateBody({
+            templateBody: tpl,
+            businessName: 'Royal Spice',
+            city: 'Surat',
+            features: ['Digital menu', 'Food gallery'],
+          });
+          expect(rendered).toContain('Royal Spice');
+          expect(rendered).not.toContain('Surat');
+          expect(rendered).toContain('STOP');
+          expect(rendered).not.toMatch(/\{\{|\}\}/);
+        }
+      }
     }
+  });
+
+  it('picks different built-in variants so regenerating a template changes the text', () => {
+    const first = buildBuiltinFallbackTemplate('English', 'Friendly', () => 0);
+    const last = buildBuiltinFallbackTemplate('English', 'Friendly', () => 0.99);
+    expect(first).not.toBe(last);
+  });
+
+  it('builds a prompt without location that asks for a different draft on regenerate', () => {
+    const input = {
+      businessName: 'Royal Spice',
+      category: 'Restaurants',
+      features: ['Digital menu', 'Food gallery'],
+      language: 'Hindi' as const,
+      tone: 'Friendly' as const,
+    };
+    const prompt = buildProposalPrompt(input, 'Angle A');
+    expect(prompt).toContain('Royal Spice');
+    expect(prompt).toContain('Angle A');
+    expect(prompt).toContain('Do NOT mention any city');
+    expect(prompt).toContain('STOP');
+    expect(prompt).not.toContain('previous draft');
+
+    const regen = buildProposalPrompt({ ...input, avoidMessage: 'Old draft text' }, 'Angle B');
+    expect(regen).toContain('Old draft text');
+    expect(regen).toContain('clearly different');
+  });
+
+  it('asks Gemini for varied output with room for thinking, and skips thought parts', async () => {
+    const answer = {
+      businessName: 'Royal Spice',
+      suggestedFeatures: ['Digital menu'],
+      message: 'Hi *Royal Spice*! Want a free sample website? Reply STOP to opt out.',
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'thinking...', thought: true }, { text: JSON.stringify(answer) }],
+              },
+              finishReason: 'STOP',
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const provider = new GeminiMessageProvider('key', 'gemini-2.5-flash', fetchMock);
+    const result = await provider.generateMessage({
+      businessName: 'Royal Spice',
+      category: 'Restaurants',
+      features: ['Digital menu'],
+      language: 'English',
+      tone: 'Friendly',
+      avoidMessage: 'Previous text',
+    });
+    expect(result.message).toBe(answer.message);
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const rawBody = init?.body;
+    const sent = JSON.parse(typeof rawBody === 'string' ? rawBody : '{}') as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+      generationConfig: { temperature: number; maxOutputTokens: number };
+    };
+    expect(sent.generationConfig.temperature).toBeGreaterThanOrEqual(0.8);
+    expect(sent.generationConfig.maxOutputTokens).toBeGreaterThanOrEqual(1024);
+    expect(sent.contents[0]?.parts[0]?.text).toContain('Previous text');
+  });
+
+  it('reports the finish reason when Gemini returns no answer text', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), {
+        status: 200,
+      }),
+    );
+    const provider = new GeminiMessageProvider('key', 'gemini-2.5-flash', fetchMock);
+    await expect(
+      provider.generateMessage({
+        businessName: 'Royal Spice',
+        category: 'Restaurants',
+        features: ['Digital menu'],
+        language: 'English',
+        tone: 'Friendly',
+      }),
+    ).rejects.toThrow(/MAX_TOKENS/);
   });
 });

@@ -241,12 +241,18 @@ export function MessageStudioPage() {
         setLocalBodyEdits((prev) =>
           Object.fromEntries(Object.entries(prev).filter(([key]) => key !== draft.id)),
         );
+        if (updated.source === 'template' && updated.errorReason && !forceTemplate) {
+          // Asked for AI but got a template: say why, or it looks like nothing happened.
+          pushToast({
+            variant: 'error',
+            title: 'AI could not write this one, used a template instead',
+            description: updated.errorReason,
+          });
+          return;
+        }
         pushToast({
           variant: 'success',
-          title:
-            updated.source === 'template'
-              ? 'Applied template fallback'
-              : 'Proposal regenerated via Gemini',
+          title: updated.source === 'template' ? 'Template applied' : 'New message written by AI',
         });
       })
       .catch((err: unknown) => handleApiError(err, 'Generation failed'));
@@ -295,7 +301,7 @@ export function MessageStudioPage() {
     setTplLanguage('English');
     setTplTone('Friendly');
     setTplBody(
-      'Hello *{{business_name}}*! We help businesses in {{city}} launch websites featuring {{features}}. Reply STOP to opt out.',
+      "Hi *{{business_name}}*! I noticed you don't have a website yet. I build simple, mobile-friendly sites with {{features}}, so new customers can find you and message you on WhatsApp.\n\nShall I make a free sample for you?\n\nReply STOP to opt out.",
     );
     setTemplateModalOpen(true);
   };
