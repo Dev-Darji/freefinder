@@ -30,6 +30,18 @@ function SplashDismisser() {
   return null;
 }
 
+/** Inside the sign-in gate, so visitors to public pages do not download the app. */
+function IdlePrefetch() {
+  useEffect(() => {
+    // Warm up the core workflow pages without competing with the first render.
+    return platform.dom.runWhenIdle(() => {
+      IDLE_PREFETCH_PATHS.forEach(preloadRoute);
+    });
+  }, []);
+
+  return null;
+}
+
 function RouteLoadingFallback() {
   return (
     <div className="space-y-4" role="status" aria-label="Loading page">
@@ -55,29 +67,9 @@ export function AppRouter() {
   const routerMode = platform.config.getRouterMode();
   const RouterComponent = routerMode === 'hash' ? HashRouter : BrowserRouter;
 
-  useEffect(() => {
-    // Warm up the core workflow pages without competing with the first render.
-    return platform.dom.runWhenIdle(() => {
-      IDLE_PREFETCH_PATHS.forEach(preloadRoute);
-    });
-  }, []);
-
   return (
     <RouterComponent>
       <Routes>
-        <Route
-          path="/components-preview"
-          element={
-            <Suspense fallback={<RouteLoadingFallback />}>
-              <SplashDismisser />
-              <div className="min-h-[100dvh] bg-canvas p-4 sm:p-8 text-text">
-                <div className="mx-auto max-w-[1440px]">
-                  <ComponentsPreviewPage />
-                </div>
-              </div>
-            </Suspense>
-          }
-        />
         {/* Public: opened by businesses from the link in their message. */}
         <Route
           path="/demo/:type"
@@ -93,21 +85,41 @@ export function AppRouter() {
           element={
             <AuthProvider>
               <AuthGate>
-                <LayoutShell>
-                  <Suspense fallback={<RouteLoadingFallback />}>
-                    <Routes>
-                      <Route path="/" element={<DashboardPage />} />
-                      <Route path="/discover" element={<FindBusinessesPage />} />
-                      <Route path="/leads" element={<MyLeadsPage />} />
-                      <Route path="/studio" element={<MessageStudioPage />} />
-                      <Route path="/campaigns" element={<CampaignsPage />} />
-                      <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
-                      <Route path="/analytics" element={<AnalyticsPage />} />
-                      <Route path="/settings" element={<SettingsPage />} />
-                      <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                  </Suspense>
-                </LayoutShell>
+                <IdlePrefetch />
+                <Routes>
+                  <Route
+                    path="/components-preview"
+                    element={
+                      <Suspense fallback={<RouteLoadingFallback />}>
+                        <div className="min-h-[100dvh] bg-canvas p-4 sm:p-8 text-text">
+                          <div className="mx-auto max-w-[1440px]">
+                            <ComponentsPreviewPage />
+                          </div>
+                        </div>
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="*"
+                    element={
+                      <LayoutShell>
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                          <Routes>
+                            <Route path="/" element={<DashboardPage />} />
+                            <Route path="/discover" element={<FindBusinessesPage />} />
+                            <Route path="/leads" element={<MyLeadsPage />} />
+                            <Route path="/studio" element={<MessageStudioPage />} />
+                            <Route path="/campaigns" element={<CampaignsPage />} />
+                            <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+                            <Route path="/analytics" element={<AnalyticsPage />} />
+                            <Route path="/settings" element={<SettingsPage />} />
+                            <Route path="*" element={<Navigate to="/" replace />} />
+                          </Routes>
+                        </Suspense>
+                      </LayoutShell>
+                    }
+                  />
+                </Routes>
               </AuthGate>
             </AuthProvider>
           }

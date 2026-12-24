@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
+import { AppError } from './errorHandler.js';
 import { sendError } from '../utils/apiResponse.js';
 
 /**
@@ -29,25 +30,44 @@ export const apiRateLimiter = rateLimit({
   },
 });
 
-/** Slows down password guessing. Successful sign-ins do not count. */
+const MAX_FAILED_LOGINS = 3;
+
+function loginBlockedError(): AppError {
+  return new AppError(
+    429,
+    'LOGIN_BLOCKED',
+    'Too many wrong attempts. Sign-in is blocked for 24 hours.',
+  );
+}
+
+/** Three wrong passwords block a visitor for a day. Only wrong credentials count. */
 export const loginRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: MAX_FAILED_LOGINS,
   keyGenerator: visitorKey,
   skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401 && res.statusCode !== 429,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (_req, res) => {
-    sendError(
-      res,
-      {
-        code: 'LOGIN_RATE_LIMITED',
-        message: 'Too many failed sign-in attempts. Please try again in 15 minutes.',
-      },
-      429,
-    );
-  },
+  handler: (_req, _res, next) => next(loginBlockedError()),
 });
+
+/** Error for a wrong password: says how many tries are left, or that this was the last one. */
+export async function failedLoginError(req: Request): Promise<AppError> {
+  const attempts = await loginRateLimiter.getKey(visitorKey(req));
+  const left = MAX_FAILED_LOGINS - (attempts?.totalHits ?? 0);
+  if (left <= 0) return loginBlockedError();
+  return new AppError(
+    401,
+    'INVALID_CREDENTIALS',
+    `Invalid email or password. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
+  );
+}
+
+/** A correct sign-in forgets earlier typing mistakes. */
+export function clearFailedLogins(req: Request): void {
+  loginRateLimiter.resetKey(visitorKey(req));
+}
 
 export const discoveryRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

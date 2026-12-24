@@ -122,7 +122,6 @@ export async function apiRequest<T extends z.ZodType>(
   if (
     response.status === 401 &&
     allowRetryOn401 &&
-    path !== '/api/auth/me' &&
     path !== '/api/auth/login'
   ) {
     const refreshed = await tryRefreshTokens();

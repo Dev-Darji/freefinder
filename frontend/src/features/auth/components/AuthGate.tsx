@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   Coffee,
   Eye,
@@ -14,12 +15,15 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { BrandMark } from '@/components/shared/BrandMark';
+import { NotFoundPage } from '@/components/shared/NotFoundPage';
 import { Button, Input, Skeleton, useToast } from '@/components/ui';
 import { useAppUi } from '@/hooks/useAppUi';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
 import { dismissSplash } from '@/lib/splash';
+import { platform } from '@/platform';
 import { useAuth } from '../authContext';
+import { LOGIN_PATH, hasStoredSession, isLoginBlockedOnThisBrowser } from '../loginAccess';
 import './authScene.css';
 
 /** Rising pins. Negative delays put them mid-flight on first paint instead of all at the bottom. */
@@ -191,6 +195,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useAppUi();
   const { pushToast } = useToast();
 
+  const { pathname } = useLocation();
+  // The phone app has no address bar, so there the form shows on any screen.
+  const showsLogin = pathname === LOGIN_PATH || platform.config.getRouterMode() === 'hash';
+  // Someone whose session ended is sent to the form; a stranger only sees a missing page.
+  const [wasSignedIn, setWasSignedIn] = useState(hasStoredSession);
+  const [blocked, setBlocked] = useState(isLoginBlockedOnThisBrowser);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -203,8 +214,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [status]);
 
   if (status === 'authenticated') {
-    return <>{children}</>;
+    return pathname === LOGIN_PATH ? <Navigate to="/" replace /> : <>{children}</>;
   }
+
+  if (!showsLogin && !wasSignedIn) return <NotFoundPage />;
 
   if (status === 'checking') {
     return (
@@ -220,14 +233,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
+  if (!showsLogin) return <Navigate to={LOGIN_PATH} replace />;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setErrorMsg(null);
     try {
       const signedInUser = await signIn({ email, password });
+      setWasSignedIn(true);
       pushToast({ variant: 'success', title: `Welcome back, ${signedInUser.name}` });
     } catch (err) {
+      setBlocked(isLoginBlockedOnThisBrowser());
       setErrorMsg(
         err instanceof NormalizedApiError
           ? err.message
@@ -237,6 +254,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setSubmitting(false);
     }
   };
+
+  if (blocked) {
+    return (
+      <AuthFrame>
+        <p role="alert" className="text-center text-sm">
+          <span className="block font-semibold">Sign-in is blocked on this device</span>
+          <span className="mt-1 block text-text-muted">
+            Too many wrong attempts. Try again after 24 hours.
+          </span>
+        </p>
+      </AuthFrame>
+    );
+  }
 
   return (
     <AuthFrame

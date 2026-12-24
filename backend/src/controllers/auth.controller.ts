@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 import { AuthLoginRequestSchema, AuthRefreshRequestSchema } from '@lead-finder/shared';
 import type { AuthSessionResponse, AuthUser } from '@lead-finder/shared';
@@ -12,22 +12,31 @@ import {
   verifyRefreshToken,
 } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { clearFailedLogins, failedLoginError } from '../middleware/rateLimiter.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
 type TypedRequest = Request<ParamsDictionary, unknown, unknown>;
 
-export function loginController(req: TypedRequest, res: Response): void {
+export async function loginController(
+  req: TypedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const parsed = AuthLoginRequestSchema.safeParse(req.body);
   if (!parsed.success) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Email and password are required.');
+    next(new AppError(400, 'VALIDATION_ERROR', 'Email and password are required.'));
+    return;
   }
 
   if (!env.LOGIN_ENABLED) {
-    throw new AppError(
-      503,
-      'LOGIN_NOT_CONFIGURED',
-      'Sign-in is off until WORKSPACE_ADMIN_PASSWORD is set to a private password on the server.',
+    next(
+      new AppError(
+        503,
+        'LOGIN_NOT_CONFIGURED',
+        'Sign-in is off until WORKSPACE_ADMIN_PASSWORD is set to a private password on the server.',
+      ),
     );
+    return;
   }
 
   const { email, password } = parsed.data;
@@ -36,8 +45,10 @@ export function loginController(req: TypedRequest, res: Response): void {
     email.trim().toLowerCase() !== env.WORKSPACE_ADMIN_EMAIL.trim().toLowerCase() ||
     password !== env.WORKSPACE_ADMIN_PASSWORD
   ) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+    next(await failedLoginError(req));
+    return;
   }
+  clearFailedLogins(req);
 
   const user: AuthUser = {
     userId: DEFAULT_USER_ID,

@@ -81,7 +81,7 @@ Then restart the backend (`npm run dev:backend`) if it is already running.
 
 #### Option 2: Paste Directly in Website Settings UI
 
-1. Open the app in your browser (`http://localhost:5173`) and sign in with `WORKSPACE_ADMIN_EMAIL` / `WORKSPACE_ADMIN_PASSWORD`.
+1. Open the app in your browser (`http://localhost:5173/owner-login`) and sign in with `WORKSPACE_ADMIN_EMAIL` / `WORKSPACE_ADMIN_PASSWORD`.
 2. Go to **Settings** -> **Integrations**.
 3. Locate the **Google Gemini API** card and paste your `AIza...` key into **"Write-only API credential"**.
 4. Click **Save** on the bottom action bar (this encrypts and stores the key in MongoDB; full keys are never returned to the browser again).
@@ -161,7 +161,7 @@ npm run dev
 
 Verify your setup inside the app:
 
-1. Open `http://localhost:5173` and sign in using `WORKSPACE_ADMIN_EMAIL` / `WORKSPACE_ADMIN_PASSWORD` from `.env`.
+1. Open `http://localhost:5173/owner-login` and sign in using `WORKSPACE_ADMIN_EMAIL` / `WORKSPACE_ADMIN_PASSWORD` from `.env`.
 2. Open **Settings -> Integrations** and click **Test connection** on **Google Gemini API**, **Google Places API**, and **WhatsApp Cloud API**.
 3. Open **Find Businesses** (`/discover`), search a city & category, and verify businesses return with website checks.
 4. Save a lead, open **Message Studio** (`/studio`), generate a proposal with Gemini, edit/approve it, and confirm consent in **My Leads** (`/leads`) before launching a **Campaign** (`/campaigns`).

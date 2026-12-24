@@ -10,7 +10,7 @@
   ],
   "headers": [
     {
-      "source": "/demo/(.*)",
+      "source": "/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

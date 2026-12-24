@@ -48,13 +48,24 @@ describe('Access without signing in', () => {
     expect(statuses).toEqual(paths.map(() => 401));
   });
 
-  it('stops password guessing after 10 failures', async () => {
+  it('blocks a visitor after 3 wrong passwords, even with the right one', async () => {
     const app = createApp();
-    const attempt = () =>
-      request(app)
-        .post('/api/auth/login')
-        .send({ email: env.WORKSPACE_ADMIN_EMAIL, password: 'wrong-password' });
-    for (let i = 0; i < 10; i += 1) expect((await attempt()).status).toBe(401);
-    expect((await attempt()).status).toBe(429);
+    const attempt = async (password: string) =>
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: env.WORKSPACE_ADMIN_EMAIL, password })
+      ).status;
+    const right = env.WORKSPACE_ADMIN_PASSWORD;
+
+    // A correct sign-in forgets earlier mistakes.
+    expect(await attempt('wrong-password')).toBe(401);
+    expect(await attempt('wrong-password')).toBe(401);
+    expect(await attempt(right)).toBe(200);
+
+    expect(await attempt('wrong-password')).toBe(401);
+    expect(await attempt('wrong-password')).toBe(401);
+    expect(await attempt('wrong-password')).toBe(429);
+    expect(await attempt(right)).toBe(429);
   });
 });
