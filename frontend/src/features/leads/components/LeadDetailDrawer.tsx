@@ -57,15 +57,15 @@ export function LeadDetailDrawer({
       onClose={onClose}
       title={lead?.name ?? ''}
       subtitle={lead ? `${lead.category} • ${lead.city}` : undefined}
-      headerActions={
+      footer={
         lead && (
           <Button
             variant="primary"
-            size="sm"
-            leftIcon={<Sparkles className="h-3.5 w-3.5" />}
+            className="w-full"
+            leftIcon={<Sparkles className="h-4 w-4" />}
             onClick={() => onGenerateMessage(lead)}
           >
-            Generate message
+            Write message for this lead
           </Button>
         )
       }

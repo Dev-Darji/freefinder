@@ -189,7 +189,7 @@ export function CampaignDetailPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={campaign.name}
         description={campaign.description}

@@ -231,8 +231,10 @@ export default {
         'slide-up': 'slide-up 260ms cubic-bezier(0.22, 1, 0.36, 1)',
         indeterminate: 'indeterminate 1.1s ease-in-out infinite',
         shimmer: 'shimmer 1.6s ease-in-out infinite',
-        'page-enter': 'page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both',
-        'rise-in': 'rise-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        // 'backwards', not 'both': a transform left on after the animation would turn every
+        // position:fixed child (drawers, modals, bottom action bars) relative to the page.
+        'page-enter': 'page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards',
+        'rise-in': 'rise-in 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards',
         'radar-sweep': 'radar-sweep 2.4s linear infinite',
         'ping-soft': 'ping-soft 2s cubic-bezier(0, 0, 0.2, 1) infinite',
         float: 'float 3.2s ease-in-out infinite',

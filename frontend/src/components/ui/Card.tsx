@@ -25,7 +25,13 @@ export function Card({ className, children, interactive = false, ...props }: Car
 
 export function CardHeader({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex items-start justify-between gap-4 p-5 pb-3', className)} {...props}>
+    <div
+      className={cn(
+        'flex items-start justify-between gap-3 p-4 pb-3 sm:gap-4 sm:p-5 sm:pb-3',
+        className,
+      )}
+      {...props}
+    >
       {children}
     </div>
   );
@@ -53,7 +59,7 @@ export function CardDescription({
 
 export function CardContent({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('p-5 pt-2', className)} {...props}>
+    <div className={cn('p-4 pt-2 sm:p-5 sm:pt-2', className)} {...props}>
       {children}
     </div>
   );
@@ -130,7 +136,11 @@ export function StatCard({
   const toneClasses = STAT_TONE_CLASSES[tone];
 
   return (
-    <Card interactive className={cn('relative overflow-hidden p-5', className)} style={style}>
+    <Card
+      interactive
+      className={cn('relative overflow-hidden p-4 sm:p-5', className)}
+      style={style}
+    >
       <div
         aria-hidden="true"
         className={cn(
@@ -140,20 +150,20 @@ export function StatCard({
       />
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold uppercase tracking-wider text-text-muted">
+          <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-text-muted sm:text-xs">
             {label}
           </p>
           {loading ? (
             <Skeleton className="mt-2.5 h-8 w-20" />
           ) : (
-            <p className="mt-2 font-display text-[28px] font-extrabold leading-none tracking-tight text-text tabular-nums">
+            <p className="mt-2 font-display text-2xl font-extrabold leading-none tracking-tight text-text tabular-nums sm:text-[28px]">
               {displayValue}
             </p>
           )}
         </div>
         <div
           className={cn(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10',
             toneClasses.chip,
           )}
         >
@@ -162,7 +172,7 @@ export function StatCard({
       </div>
 
       {(trend || helperText) && !loading && (
-        <div className="relative mt-3 flex items-center gap-2 text-xs">
+        <div className="relative mt-2.5 flex items-center gap-2 text-[11px] sm:mt-3 sm:text-xs">
           {trend && (
             <span
               className={cn(

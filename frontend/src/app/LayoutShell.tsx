@@ -539,7 +539,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <Link to="/" className="shrink-0 md:hidden" aria-label="FreeFinder home">
+              <Link to="/" className="hidden shrink-0 sm:inline-flex md:hidden" aria-label="FreeFinder home">
                 <BrandMark className="h-8 w-8" />
               </Link>
               <span className="truncate font-display text-base font-bold tracking-tight text-text">

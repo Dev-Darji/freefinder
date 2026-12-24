@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckSquare,
-  Filter,
   LayoutGrid,
   ListChecks,
   Lock,
@@ -61,6 +60,14 @@ type WebsiteFilterValue = 'ALL' | WebsiteStatus;
 type MaxResultsValue = 10 | 25 | 50 | 100;
 
 const PAGE_SIZE = 12;
+
+const WEBSITE_FILTER_LABELS: Record<WebsiteFilterValue, string> = {
+  ALL: 'Any website status',
+  NO_WEBSITE_DETECTED: 'No website',
+  WEBSITE_AVAILABLE: 'Has website',
+  POSSIBLY_BROKEN: 'Broken website',
+  INCONCLUSIVE: 'Not sure',
+};
 
 /** Last search, kept in the query cache so results survive navigating away and back (cleared on sign-out). */
 const SESSION_KEY = ['discovery-session'] as const;
@@ -473,7 +480,7 @@ export function FindBusinessesPage() {
   ];
 
   const showCitySuggestions = citySuggestionsOpen && citySuggestions.length > 0;
-  const filterPanelContent = (
+  const renderFilterPanel = (showSubmit: boolean) => (
     <form className="space-y-5" onSubmit={handleSearchSubmit} aria-label="Discovery filters">
       <div className="relative">
         <Input
@@ -656,22 +663,24 @@ export function FindBusinessesPage() {
             . Fewer listings have phone numbers than Google; add a Places key for fuller results.
           </p>
         )}
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          className="w-full"
-          leftIcon={<Search className="h-4 w-4" />}
-          loading={searchMutation.isPending}
-        >
-          {searchMutation.isPending ? 'Searching…' : 'Search businesses'}
-        </Button>
+        {showSubmit && (
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="w-full"
+            leftIcon={<Search className="h-4 w-4" />}
+            loading={searchMutation.isPending}
+          >
+            {searchMutation.isPending ? 'Searching…' : 'Search businesses'}
+          </Button>
+        )}
       </div>
     </form>
   );
 
   return (
-    <div className={cn('space-y-6', selectedIds.size > 0 ? 'pb-40 md:pb-24' : 'pb-4')}>
+    <div className={cn('space-y-4 sm:space-y-6', selectedIds.size > 0 ? 'pb-40 md:pb-24' : 'pb-4')}>
       <PageHeader
         title="Find Businesses"
         description="Search any city for local businesses, spot the ones without a website, and save them as leads."
@@ -688,15 +697,7 @@ export function FindBusinessesPage() {
                   Sign in for API
                 </Button>
               )}
-            <Button
-              variant="secondary"
-              className="lg:hidden"
-              leftIcon={<Filter className="h-4 w-4" />}
-              onClick={() => setMobileFiltersOpen(true)}
-            >
-              Filters
-            </Button>
-            <div className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-card">
+            <div className="hidden rounded-xl border border-border bg-surface p-1 shadow-card sm:inline-flex">
               <button
                 type="button"
                 aria-label="Card view"
@@ -728,6 +729,42 @@ export function FindBusinessesPage() {
         }
       />
 
+      {/* Phones: the current search at a glance, with Search one tap away */}
+      <div className="rounded-2xl border border-border bg-surface p-3 shadow-card lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileFiltersOpen(true)}
+          className="flex w-full items-center gap-3 rounded-xl text-left"
+          aria-label="Change search criteria"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <MapPin className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-text">
+              {city.trim() || 'Choose a city'}
+            </span>
+            <span className="block truncate text-xs text-text-muted">
+              {category === 'All' ? 'All categories' : category} · {radiusKm} km ·{' '}
+              {WEBSITE_FILTER_LABELS[websiteFilter]}
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary">
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            Edit
+          </span>
+        </button>
+        <Button
+          variant="primary"
+          className="mt-3 w-full"
+          leftIcon={<Search className="h-4 w-4" />}
+          loading={searchMutation.isPending}
+          onClick={() => void runSearch()}
+        >
+          {searchMutation.isPending ? 'Searching…' : 'Search businesses'}
+        </Button>
+      </div>
+
       {searchMutation.isPending && (
         <SearchScanningPanel
           city={city.trim()}
@@ -749,7 +786,7 @@ export function FindBusinessesPage() {
                 <p className="text-xs text-text-muted">Where and what to look for</p>
               </div>
             </div>
-            {filterPanelContent}
+            {renderFilterPanel(true)}
           </div>
         </aside>
 
@@ -936,11 +973,23 @@ export function FindBusinessesPage() {
       <Drawer
         open={mobileFiltersOpen}
         onClose={() => setMobileFiltersOpen(false)}
-        title="Discovery Filters"
-        subtitle="Filter local businesses by city, category, and website status."
+        title="Search criteria"
+        subtitle="City, type of business and website status"
         mobileVariant="bottom"
+        footer={
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            leftIcon={<Search className="h-4 w-4" />}
+            loading={searchMutation.isPending}
+            onClick={() => void runSearch()}
+          >
+            {searchMutation.isPending ? 'Searching…' : 'Search businesses'}
+          </Button>
+        }
       >
-        {filterPanelContent}
+        {renderFilterPanel(false)}
       </Drawer>
 
       <Modal

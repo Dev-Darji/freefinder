@@ -74,7 +74,7 @@ Open `.env` and add your copied key:
 
 ```env
 GEMINI_API_KEY=AIzaSyYourCopiedGeminiKeyHere
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Then restart the backend (`npm run dev:backend`) if it is already running.

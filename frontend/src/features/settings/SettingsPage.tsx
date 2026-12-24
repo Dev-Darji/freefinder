@@ -175,7 +175,7 @@ export function SettingsPage() {
   const templates = studioQuery.data?.templates ?? [];
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-4 pb-20 sm:space-y-6">
       <PageHeader
         title="Settings"
         description="Configure encrypted integrations, official WhatsApp Cloud setup, messaging defaults, and account details."

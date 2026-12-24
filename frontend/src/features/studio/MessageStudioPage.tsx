@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   FileText,
   Lock,
@@ -32,9 +34,6 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Checkbox,
   ConfirmDialog,
   EmptyState,
@@ -74,6 +73,15 @@ export function MessageStudioPage() {
   const [mainTab, setMainTab] = useState('queue');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('ALL');
   const [activeDraftId, setActiveDraftId] = useState<string>('');
+  // Phones show one screen at a time: the lead list, or the message editor.
+  const [mobileView, setMobileView] = useState<'list' | 'editor'>(() =>
+    searchParams.get('leadId') ? 'editor' : 'list',
+  );
+  const openDraft = (draftId: string) => {
+    setActiveDraftId(draftId);
+    setMobileView('editor');
+    globalThis.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [localBodyEdits, setLocalBodyEdits] = useState<Record<string, string>>({});
   const [selectedQueueIds, setSelectedQueueIds] = useState<Set<string>>(() => new Set());
   const [batchFailedReasons, setBatchFailedReasons] = useState<Record<string, string>>({});
@@ -130,7 +138,10 @@ export function MessageStudioPage() {
             language: 'English',
             tone: 'Friendly',
           })
-          .then((created) => setActiveDraftId(created.id))
+          .then((created) => {
+            setActiveDraftId(created.id);
+            setMobileView('editor');
+          })
           .catch(() => undefined);
       } else if (missingIds.length > 1) {
         void mutations.generateBatch
@@ -148,6 +159,7 @@ export function MessageStudioPage() {
           .catch(() => undefined);
       } else if (existingMatch) {
         setActiveDraftId(existingMatch.id);
+        if (requestedIds.length === 1) setMobileView('editor');
       }
     } else if (!activeDraftId && drafts[0]) {
       setActiveDraftId(drafts[0].id);
@@ -301,7 +313,7 @@ export function MessageStudioPage() {
     setTplLanguage('English');
     setTplTone('Friendly');
     setTplBody(
-      "Hi *{{business_name}}*! I noticed you don't have a website yet. I build simple, mobile-friendly sites with {{features}}, so new customers can find you and message you on WhatsApp.\n\nShall I make a free sample for you?\n\nReply STOP to opt out.",
+      "Hi *{{business_name}}*! I noticed you don't have a website yet. I build simple, mobile-friendly sites with {{features}}, so new customers can find you and message you on WhatsApp.\n\nShall I make a free sample for you to see?",
     );
     setTemplateModalOpen(true);
   };
@@ -334,11 +346,15 @@ export function MessageStudioPage() {
   const empty = viewState === 'empty';
   const isLocked = activeDraft?.approvalStatus === 'approved';
 
+  // On a phone, an open message gets the whole screen: no page header or tabs above it.
+  const editorFocused = mainTab === 'queue' && mobileView === 'editor' && drafts.length > 0;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
+        className={cn(editorFocused && 'hidden lg:flex')}
         title="Message Studio"
-        description="Draft, personalize, and manually approve website proposals before WhatsApp outreach."
+        description="Write a short proposal for each lead, then send it from your own WhatsApp."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAuthError && (
@@ -351,7 +367,7 @@ export function MessageStudioPage() {
                 Sign in
               </Button>
             )}
-            <div className="flex items-center gap-2 rounded-lg border border-status-amber-border bg-status-amber-bg px-3 py-1.5 text-xs font-medium text-status-amber-fg">
+            <div className="hidden items-center gap-2 rounded-lg border border-status-amber-border bg-status-amber-bg px-3 py-1.5 text-xs font-medium text-status-amber-fg sm:flex">
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Messages are never sent automatically.</span>
             </div>
@@ -386,14 +402,16 @@ export function MessageStudioPage() {
         </div>
       )}
 
-      <Tabs
-        activeId={mainTab}
-        onChange={setMainTab}
-        items={[
-          { id: 'queue', label: 'Message Queue', count: drafts.length },
-          { id: 'templates', label: 'Template Manager', count: templates.length },
-        ]}
-      />
+      <div className={cn(editorFocused && 'hidden lg:block')}>
+        <Tabs
+          activeId={mainTab}
+          onChange={setMainTab}
+          items={[
+            { id: 'queue', label: 'Messages', count: drafts.length },
+            { id: 'templates', label: 'Templates', count: templates.length },
+          ]}
+        />
+      </div>
 
       {error ? (
         <ErrorState
@@ -530,282 +548,332 @@ export function MessageStudioPage() {
           }
         />
       ) : (
-        <div className="space-y-4">
-          <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5">
-            <Checkbox
-              checked={
-                filteredQueue.length > 0 && filteredQueue.every((d) => selectedQueueIds.has(d.id))
-              }
-              onChange={(checked) => {
-                if (checked) {
-                  setSelectedQueueIds(new Set(filteredQueue.map((d) => d.id)));
-                } else {
-                  setSelectedQueueIds(new Set());
-                }
-              }}
-              label="Select all in queue"
-            />
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Sparkles className="h-4 w-4" />}
-              disabled={selectedQueueIds.size === 0 || mutations.generateBatch.isPending}
-              disabledReason="Select one or more leads in the left queue first"
-              loading={mutations.generateBatch.isPending}
-              onClick={handleBatchGenerate}
-            >
-              Generate for {selectedQueueIds.size} selected
-            </Button>
-          </Card>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <Card className="lg:col-span-3 flex flex-col max-h-[660px]">
-              <div className="border-b border-border p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                    Lead Queue ({filteredQueue.length})
-                  </p>
-                  {undraftedLeads.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      leftIcon={<Plus className="h-3.5 w-3.5" />}
-                      onClick={() => {
-                        setSelectedNewLeadIds(new Set());
-                        setAddLeadsOpen(true);
-                      }}
-                    >
-                      Add ({undraftedLeads.length})
-                    </Button>
-                  )}
-                </div>
-                <Select
-                  aria-label="Filter queue by approval status"
-                  value={queueFilter}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (
-                      v === 'ALL' ||
-                      v === 'pending_generation' ||
-                      v === 'awaiting_approval' ||
-                      v === 'approved'
-                    ) {
-                      setQueueFilter(v);
-                    }
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
+          {/* Lead queue: full screen on mobile, left column on desktop */}
+          <Card
+            className={cn(
+              'flex flex-col lg:sticky lg:top-20 lg:col-span-4 lg:max-h-[calc(100dvh-7rem)] xl:col-span-3',
+              mobileView === 'editor' && 'hidden lg:flex',
+            )}
+          >
+            <div className="space-y-2.5 border-b border-border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Checkbox
+                  checked={
+                    filteredQueue.length > 0 &&
+                    filteredQueue.every((d) => selectedQueueIds.has(d.id))
+                  }
+                  onChange={(checked) => {
+                    setSelectedQueueIds(
+                      checked ? new Set(filteredQueue.map((d) => d.id)) : new Set(),
+                    );
                   }}
-                  options={[
-                    { value: 'ALL', label: 'All queue items' },
-                    { value: 'pending_generation', label: 'To generate' },
-                    { value: 'awaiting_approval', label: 'Awaiting approval' },
-                    { value: 'approved', label: 'Approved' },
-                  ]}
+                  label={`Select all (${filteredQueue.length})`}
                 />
+                {undraftedLeads.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<Plus className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setSelectedNewLeadIds(new Set());
+                      setAddLeadsOpen(true);
+                    }}
+                  >
+                    Add leads ({undraftedLeads.length})
+                  </Button>
+                )}
               </div>
+              <Select
+                aria-label="Filter queue by approval status"
+                value={queueFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (
+                    v === 'ALL' ||
+                    v === 'pending_generation' ||
+                    v === 'awaiting_approval' ||
+                    v === 'approved'
+                  ) {
+                    setQueueFilter(v);
+                  }
+                }}
+                options={[
+                  { value: 'ALL', label: 'All messages' },
+                  { value: 'pending_generation', label: 'To generate' },
+                  { value: 'awaiting_approval', label: 'Awaiting approval' },
+                  { value: 'approved', label: 'Approved' },
+                ]}
+              />
+            </div>
 
-              <div className="flex-1 divide-y divide-border overflow-y-auto">
-                {filteredQueue.map((item) => {
-                  const isActive = activeDraft?.id === item.id;
-                  const failReason = batchFailedReasons[item.leadId] ?? item.errorReason;
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setActiveDraftId(item.id)}
-                      className={cn(
-                        'flex items-start gap-2.5 p-3 cursor-pointer transition-colors duration-fast',
-                        isActive ? 'bg-primary-soft/60' : 'hover:bg-surface-subtle/60',
-                      )}
+            <ul className="flex-1 divide-y divide-border lg:overflow-y-auto">
+              {filteredQueue.map((item) => {
+                const isActive = activeDraft?.id === item.id;
+                const failReason = batchFailedReasons[item.leadId] ?? item.errorReason;
+                return (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      'flex items-center gap-3 px-3 transition-colors duration-fast',
+                      isActive ? 'lg:bg-primary-soft/60' : 'hover:bg-surface-subtle/60',
+                    )}
+                  >
+                    <Checkbox
+                      checked={selectedQueueIds.has(item.id)}
+                      onChange={(checked) => {
+                        setSelectedQueueIds((prev) => {
+                          const next = new Set(prev);
+                          if (checked) next.add(item.id);
+                          else next.delete(item.id);
+                          return next;
+                        });
+                      }}
+                      ariaLabel={`Select ${item.businessName}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openDraft(item.id)}
+                      aria-current={isActive ? 'true' : undefined}
+                      className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-3 text-left"
                     >
-                      <div onClick={(e) => e.stopPropagation()} className="pt-0.5">
-                        <Checkbox
-                          checked={selectedQueueIds.has(item.id)}
-                          onChange={(checked) => {
-                            setSelectedQueueIds((prev) => {
-                              const next = new Set(prev);
-                              if (checked) next.add(item.id);
-                              else next.delete(item.id);
-                              return next;
-                            });
-                          }}
-                          ariaLabel={`Select ${item.businessName}`}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <p className="truncate text-sm font-medium text-text">
+                      <span className="min-w-0 flex-1 space-y-1">
+                        <span className="block truncate text-sm font-semibold text-text">
                           {item.businessName}
-                        </p>
-                        <p className="truncate text-xs text-text-muted">
-                          {item.city} • {item.language}
-                        </p>
-                        <StatusPill kind="approval" status={item.approvalStatus} />
-                        {failReason && <p className="text-[11px] text-danger">{failReason}</p>}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-
-            <Card className="lg:col-span-5">
-              {activeDraft && (
-                <>
-                  <CardHeader className="border-b border-border pb-4">
-                    <div className="min-w-0">
-                      <CardTitle className="truncate">{activeDraft.businessName}</CardTitle>
-                      <p className="mt-0.5 text-xs text-text-muted">
-                        {activeDraft.category} • {activeDraft.city}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge tone={activeDraft.source === 'ai' ? 'violet' : 'teal'}>
-                        {activeDraft.source === 'ai' ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Bot className="h-3 w-3" aria-hidden="true" /> AI
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1">
-                            <FileText className="h-3 w-3" aria-hidden="true" /> Template
+                        </span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <StatusPill kind="approval" status={item.approvalStatus} />
+                          {!toWhatsAppNumber(item.phone) && (
+                            <span className="text-[11px] text-text-muted">No phone</span>
+                          )}
+                        </span>
+                        {failReason && (
+                          <span className="block text-[11px] text-danger line-clamp-2">
+                            {failReason}
                           </span>
                         )}
-                      </Badge>
-                      <span className="text-xs text-text-muted">
-                        {formatRelativeTime(activeDraft.generatedAt)}
                       </span>
-                    </div>
-                  </CardHeader>
+                      <ChevronRight
+                        className="h-4 w-4 shrink-0 text-text-muted lg:hidden"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
 
-                  <CardContent className="space-y-4 pt-4">
-                    {isLocked && (
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-status-emerald-border bg-status-emerald-bg px-3 py-2 text-xs text-status-emerald-fg">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                          Approved and locked for campaign use
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void mutations.unapproveDraft
-                              .mutateAsync(activeDraft.id)
-                              .catch((err: unknown) => handleApiError(err, 'Could not unapprove'));
-                          }}
-                          className="inline-flex items-center gap-1 font-semibold underline"
-                        >
-                          <Unlock className="h-3 w-3" aria-hidden="true" />
-                          Unapprove
-                        </button>
-                      </div>
+            {selectedQueueIds.size > 0 && (
+              <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 rounded-b-2xl border-t border-border bg-surface/95 p-3 backdrop-blur-xl md:bottom-0">
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  leftIcon={<Sparkles className="h-4 w-4" />}
+                  disabled={mutations.generateBatch.isPending}
+                  loading={mutations.generateBatch.isPending}
+                  onClick={handleBatchGenerate}
+                >
+                  Write messages for {selectedQueueIds.size} selected
+                </Button>
+              </div>
+            )}
+          </Card>
+
+          {/* Editor: its own screen on mobile, middle column on desktop */}
+          <div
+            className={cn(
+              'lg:col-span-8 xl:col-span-5',
+              mobileView === 'list' && 'hidden lg:block',
+            )}
+          >
+            {activeDraft && (
+              <Card>
+                <div className="flex items-center gap-2 border-b border-border p-3 sm:p-4">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView('list')}
+                    className="-ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors duration-fast hover:bg-surface-subtle hover:text-text lg:hidden"
+                    aria-label="Back to all leads"
+                  >
+                    <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate font-display text-base font-bold text-text sm:text-lg">
+                      {activeDraft.businessName}
+                    </h2>
+                    <p className="truncate text-xs text-text-muted">
+                      {activeDraft.category} · {formatRelativeTime(activeDraft.generatedAt)}
+                    </p>
+                  </div>
+                  <Badge tone={activeDraft.source === 'ai' ? 'violet' : 'teal'}>
+                    {activeDraft.source === 'ai' ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Bot className="h-3 w-3" aria-hidden="true" /> AI
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <FileText className="h-3 w-3" aria-hidden="true" /> Template
+                      </span>
                     )}
+                  </Badge>
+                </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Select
-                        label="Language"
-                        disabled={isLocked}
-                        value={activeDraft.language}
-                        onChange={(e) => {
-                          const parsed = MessageLanguageEnum.safeParse(e.target.value);
-                          if (parsed.success) {
-                            void mutations.updateDraft
-                              .mutateAsync({
-                                draftId: activeDraft.id,
-                                payload: { language: parsed.data },
-                              })
-                              .catch((err: unknown) =>
-                                handleApiError(err, 'Language update failed'),
-                              );
-                          }
-                        }}
-                        options={[
-                          { value: 'English', label: 'English' },
-                          { value: 'Hindi', label: 'Hindi' },
-                          { value: 'Gujarati', label: 'Gujarati' },
-                        ]}
-                      />
-                      <Select
-                        label="Tone"
-                        disabled={isLocked}
-                        value={activeDraft.tone}
-                        onChange={(e) => {
-                          const parsed = MessageToneEnum.safeParse(e.target.value);
-                          if (parsed.success) {
-                            void mutations.updateDraft
-                              .mutateAsync({
-                                draftId: activeDraft.id,
-                                payload: { tone: parsed.data },
-                              })
-                              .catch((err: unknown) => handleApiError(err, 'Tone update failed'));
-                          }
-                        }}
-                        options={[
-                          { value: 'Friendly', label: 'Friendly' },
-                          { value: 'Professional', label: 'Professional' },
-                        ]}
-                      />
-                    </div>
-
-                    <div>
-                      <span className="mb-1.5 block text-xs font-medium text-text-muted">
-                        Insert variable chips:
+                <div className="space-y-4 p-4 sm:p-5">
+                  {isLocked && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-status-emerald-border bg-status-emerald-bg px-3 py-2 text-xs text-status-emerald-fg">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Approved. Unapprove to edit.
                       </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TEMPLATE_VARIABLES.map((variable) => (
-                          <button
-                            key={variable}
-                            type="button"
-                            disabled={isLocked}
-                            onClick={() => insertVariableChip(variable)}
-                            className="rounded-md border border-border bg-canvas px-2 py-1 text-xs font-mono text-text hover:border-primary hover:text-primary disabled:opacity-50"
-                          >
-                            {variable}
-                          </button>
-                        ))}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void mutations.unapproveDraft
+                            .mutateAsync(activeDraft.id)
+                            .catch((err: unknown) => handleApiError(err, 'Could not unapprove'));
+                        }}
+                        className="inline-flex min-h-[32px] items-center gap-1 font-semibold underline"
+                      >
+                        <Unlock className="h-3 w-3" aria-hidden="true" />
+                        Unapprove
+                      </button>
                     </div>
+                  )}
 
-                    <Textarea
-                      label="Proposal message"
-                      rows={7}
+                  <div className="grid grid-cols-2 gap-3">
+                    <Select
+                      label="Language"
                       disabled={isLocked}
-                      value={currentEditorBody}
-                      onChange={(e) =>
-                        setLocalBodyEdits((prev) => ({
-                          ...prev,
-                          [activeDraft.id]: e.target.value,
-                        }))
-                      }
-                      showCharCount
-                      maxLength={700}
-                      placeholder="Click Regenerate or Use template to draft a proposal..."
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={mutations.generateOne.isPending}
-                        disabled={isLocked || aiUnavailable}
-                        disabledReason={
-                          aiUnavailable
-                            ? 'Gemini unavailable — use template instead'
-                            : 'Unapprove message to edit or regenerate'
+                      value={activeDraft.language}
+                      onChange={(e) => {
+                        const parsed = MessageLanguageEnum.safeParse(e.target.value);
+                        if (parsed.success) {
+                          void mutations.updateDraft
+                            .mutateAsync({
+                              draftId: activeDraft.id,
+                              payload: { language: parsed.data },
+                            })
+                            .catch((err: unknown) => handleApiError(err, 'Language update failed'));
                         }
-                        leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                        onClick={() => handleRegenerate(activeDraft, false)}
-                      >
-                        Regenerate
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={mutations.generateOne.isPending}
-                        disabled={isLocked}
-                        leftIcon={<FileText className="h-3.5 w-3.5" />}
-                        onClick={() => handleRegenerate(activeDraft, true)}
-                      >
-                        Use template
-                      </Button>
-                    </div>
+                      }}
+                      options={[
+                        { value: 'English', label: 'English' },
+                        { value: 'Hindi', label: 'Hindi' },
+                        { value: 'Gujarati', label: 'Gujarati' },
+                      ]}
+                    />
+                    <Select
+                      label="Tone"
+                      disabled={isLocked}
+                      value={activeDraft.tone}
+                      onChange={(e) => {
+                        const parsed = MessageToneEnum.safeParse(e.target.value);
+                        if (parsed.success) {
+                          void mutations.updateDraft
+                            .mutateAsync({
+                              draftId: activeDraft.id,
+                              payload: { tone: parsed.data },
+                            })
+                            .catch((err: unknown) => handleApiError(err, 'Tone update failed'));
+                        }
+                      }}
+                      options={[
+                        { value: 'Friendly', label: 'Friendly' },
+                        { value: 'Professional', label: 'Professional' },
+                      ]}
+                    />
+                  </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                      <div className="flex items-center gap-2">
+                  <Textarea
+                    label="Message"
+                    rows={6}
+                    disabled={isLocked}
+                    value={currentEditorBody}
+                    onChange={(e) =>
+                      setLocalBodyEdits((prev) => ({
+                        ...prev,
+                        [activeDraft.id]: e.target.value,
+                      }))
+                    }
+                    showCharCount
+                    maxLength={700}
+                    placeholder="Tap New AI message or Use template to write one..."
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      loading={mutations.generateOne.isPending}
+                      disabled={isLocked || aiUnavailable}
+                      disabledReason={
+                        aiUnavailable
+                          ? 'Gemini unavailable — use template instead'
+                          : 'Unapprove message to edit or regenerate'
+                      }
+                      leftIcon={<RefreshCw className="h-4 w-4" />}
+                      onClick={() => handleRegenerate(activeDraft, false)}
+                    >
+                      Regenerate
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      loading={mutations.generateOne.isPending}
+                      disabled={isLocked}
+                      leftIcon={<FileText className="h-4 w-4" />}
+                      onClick={() => handleRegenerate(activeDraft, true)}
+                    >
+                      Use template
+                    </Button>
+                  </div>
+
+                  <details className="group rounded-xl border border-border bg-canvas">
+                    <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 text-xs font-medium text-text-muted [&::-webkit-details-marker]:hidden">
+                      More options
+                      <ChevronRight
+                        className="h-4 w-4 transition-transform duration-fast group-open:rotate-90"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <div className="space-y-3 border-t border-border p-3">
+                      <div>
+                        <span className="mb-1.5 block text-xs font-medium text-text-muted">
+                          Insert a variable
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {TEMPLATE_VARIABLES.map((variable) => (
+                            <button
+                              key={variable}
+                              type="button"
+                              disabled={isLocked}
+                              onClick={() => insertVariableChip(variable)}
+                              className="min-h-[36px] rounded-lg border border-border bg-surface px-2.5 py-1 font-mono text-xs text-text hover:border-primary hover:text-primary disabled:opacity-50"
+                            >
+                              {variable}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isLocked}
+                          onClick={() => {
+                            void mutations.updateDraft
+                              .mutateAsync({
+                                draftId: activeDraft.id,
+                                payload: { body: currentEditorBody, approvalStatus: 'draft' },
+                              })
+                              .then(() =>
+                                pushToast({ variant: 'success', title: 'Saved as draft' }),
+                              )
+                              .catch((err: unknown) => handleApiError(err, 'Save draft failed'));
+                          }}
+                        >
+                          Save draft
+                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -824,125 +892,106 @@ export function MessageStudioPage() {
                         >
                           Reject
                         </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={isLocked}
-                          onClick={() => {
-                            void mutations.updateDraft
+                      </div>
+                    </div>
+                  </details>
+
+                  <p className="text-xs text-text-muted">
+                    {activeLeadOptedOut
+                      ? 'This business opted out of messages.'
+                      : activeDraftPhone
+                        ? `Send opens your WhatsApp with this message typed for +${activeDraftPhone}. Tap Send there.`
+                        : 'No phone number for this business, so it cannot be messaged.'}
+                  </p>
+                </div>
+
+                {/* Always-visible actions: above the bottom tab bar on mobile */}
+                <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 grid grid-cols-2 gap-2 rounded-b-2xl border-t border-border bg-surface/95 p-3 backdrop-blur-xl sm:p-4 md:bottom-0">
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    loading={mutations.approveDraft.isPending}
+                    disabled={isLocked || !currentEditorBody.trim()}
+                    disabledReason={
+                      !currentEditorBody.trim() ? 'Message cannot be empty' : undefined
+                    }
+                    leftIcon={<CheckCircle2 className="h-4 w-4" />}
+                    onClick={() => {
+                      const approveAction =
+                        localBodyEdits[activeDraft.id] !== undefined
+                          ? mutations.updateDraft
                               .mutateAsync({
                                 draftId: activeDraft.id,
-                                payload: {
-                                  body: currentEditorBody,
-                                  approvalStatus: 'draft',
-                                },
+                                payload: { body: currentEditorBody },
                               })
-                              .then(() =>
-                                pushToast({ variant: 'success', title: 'Saved as draft' }),
-                              )
-                              .catch((err: unknown) => handleApiError(err, 'Save draft failed'));
-                          }}
-                        >
-                          Save draft
-                        </Button>
-                      </div>
-                      <Button
-                        variant="primary"
-                        loading={mutations.approveDraft.isPending}
-                        disabled={isLocked || !currentEditorBody.trim()}
-                        disabledReason={
-                          !currentEditorBody.trim() ? 'Draft cannot be empty' : undefined
-                        }
-                        leftIcon={<CheckCircle2 className="h-4 w-4" />}
-                        onClick={() => {
-                          const approveAction =
-                            localBodyEdits[activeDraft.id] !== undefined
-                              ? mutations.updateDraft
-                                  .mutateAsync({
-                                    draftId: activeDraft.id,
-                                    payload: { body: currentEditorBody },
-                                  })
-                                  .then(() => mutations.approveDraft.mutateAsync(activeDraft.id))
-                              : mutations.approveDraft.mutateAsync(activeDraft.id);
+                              .then(() => mutations.approveDraft.mutateAsync(activeDraft.id))
+                          : mutations.approveDraft.mutateAsync(activeDraft.id);
 
-                          void approveAction
-                            .then(() => {
-                              pushToast({
-                                variant: 'success',
-                                title: 'Message approved',
-                                description: `${activeDraft.businessName} is ready for outreach.`,
-                              });
-                            })
-                            .catch((err: unknown) => handleApiError(err, 'Approve failed'));
-                        }}
-                      >
-                        {isLocked ? 'Approved' : 'Approve'}
-                      </Button>
-                    </div>
+                      void approveAction
+                        .then(() => {
+                          pushToast({
+                            variant: 'success',
+                            title: 'Message approved',
+                            description: `${activeDraft.businessName} is ready for outreach.`,
+                          });
+                        })
+                        .catch((err: unknown) => handleApiError(err, 'Approve failed'));
+                    }}
+                  >
+                    {isLocked ? 'Approved' : 'Approve'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    loading={mutations.markSent.isPending}
+                    disabled={
+                      !activeDraftPhone || activeLeadOptedOut || !resolvedPreviewText.trim()
+                    }
+                    disabledReason={
+                      !activeDraftPhone
+                        ? 'This business has no usable phone number'
+                        : activeLeadOptedOut
+                          ? 'This business opted out of messages'
+                          : 'Message cannot be empty'
+                    }
+                    leftIcon={<Send className="h-4 w-4" />}
+                    onClick={() => handleSendOnWhatsApp(activeDraft)}
+                  >
+                    WhatsApp
+                  </Button>
+                </div>
+              </Card>
+            )}
+          </div>
 
-                    <div className="space-y-1.5 rounded-lg border border-border bg-canvas p-3">
-                      <Button
-                        variant="primary"
-                        className="w-full"
-                        loading={mutations.markSent.isPending}
-                        disabled={
-                          !activeDraftPhone || activeLeadOptedOut || !resolvedPreviewText.trim()
-                        }
-                        disabledReason={
-                          !activeDraftPhone
-                            ? 'This business has no usable phone number'
-                            : activeLeadOptedOut
-                              ? 'This business opted out of messages'
-                              : 'Message cannot be empty'
-                        }
-                        leftIcon={<Send className="h-4 w-4" />}
-                        onClick={() => handleSendOnWhatsApp(activeDraft)}
-                      >
-                        Send on WhatsApp
-                      </Button>
-                      <p className="text-xs text-text-muted">
-                        {activeDraftPhone
-                          ? `Opens your WhatsApp with this message typed for +${activeDraftPhone}. Tap Send there.`
-                          : 'No phone number for this business, so it cannot be messaged.'}
-                      </p>
-                    </div>
-                  </CardContent>
-                </>
-              )}
-            </Card>
-
-            <div className="lg:col-span-4 space-y-4">
-              {activeDraft && (
-                <>
-                  <WhatsAppPreview
-                    businessName={activeDraft.businessName}
-                    message={resolvedPreviewText}
-                  />
-
-                  <Card className="p-4 space-y-3">
-                    <h3 className="text-sm font-semibold text-text">
-                      Mapped Category Features (Zero AI tokens)
-                    </h3>
-                    <p className="text-xs text-text-muted">
-                      Automatically mapped from <strong>{activeDraft.category}</strong> config:
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        CATEGORY_FEATURES_MAP[activeDraft.category] ?? activeDraft.suggestedFeatures
-                      ).map((feat) => (
-                        <Badge key={feat} tone="slate">
-                          {feat}
-                        </Badge>
-                      ))}
-                    </div>
-                    <p className="text-[11px] text-text-muted border-t border-border pt-2.5">
-                      Guardrail: No invented ratings, pricing, or years in business. Always includes
-                      a clear STOP opt-out line.
-                    </p>
-                  </Card>
-                </>
-              )}
-            </div>
+          {/* Preview: wide screens only; the editor already shows the text on smaller ones */}
+          <div className="hidden space-y-4 xl:sticky xl:top-20 xl:col-span-4 xl:block">
+            {activeDraft && (
+              <>
+                <WhatsAppPreview
+                  businessName={activeDraft.businessName}
+                  message={resolvedPreviewText}
+                />
+                <Card className="space-y-3 p-4">
+                  <h3 className="text-sm font-semibold text-text">
+                    Website sections for this business
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      CATEGORY_FEATURES_MAP[activeDraft.category] ?? activeDraft.suggestedFeatures
+                    ).map((feat) => (
+                      <Badge key={feat} tone="slate">
+                        {feat}
+                      </Badge>
+                    ))}
+                  </div>
+                  <p className="border-t border-border pt-2.5 text-[11px] text-text-muted">
+                    Messages stay short and personal: no location, and no invented ratings, prices
+                    or years in business.
+                  </p>
+                </Card>
+              </>
+            )}
           </div>
         </div>
       )}

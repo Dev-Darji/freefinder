@@ -153,7 +153,7 @@ export function CampaignsPage() {
   const empty = viewState === 'empty';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Campaigns"
         description="Manage paced WhatsApp outreach campaigns with full consent verification."

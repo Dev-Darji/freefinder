@@ -59,34 +59,34 @@ export const BUILTIN_FALLBACK_TEMPLATES: Record<
 > = {
   English: {
     Friendly: [
-      "Hi *{{business_name}}*! 👋 I was looking for businesses like yours on Google and noticed you don't have a website yet.\n\nA simple site lets new customers see what you offer and message you on WhatsApp in one tap.\n\nCan I make a free sample homepage for you to look at?\n\nReply STOP to opt out.",
-      "Hi *{{business_name}}*! Most customers now check a business online before they visit or call, and right now they can't find a website for you.\n\nI build clean, mobile-friendly websites with {{features}}.\n\nWould you like to see a quick sample?\n\nReply STOP to opt out.",
-      'Hello *{{business_name}}*! When someone searches for a place like yours, the businesses with a website usually get the call first.\n\nI can set up a simple site that looks great on phones and is easy to update.\n\nShall I send you a free demo?\n\nReply STOP to opt out.',
+      "Hi *{{business_name}}*! 👋 I couldn't find a website for your business. A simple one would let new customers see what you offer and contact you in one tap.\n\nShall I make a free sample for you to see? No pressure.",
+      "Hi *{{business_name}}*! Most people check a business online before they call or visit, and right now they can't find a website for yours.\n\nCan I make you a free sample to show how it could look?",
+      'Hi *{{business_name}}*! I make simple websites for businesses like yours, so customers can see your work and reach you easily.\n\nWould you like me to make a free sample for you?',
     ],
     Professional: [
-      "Hello *{{business_name}}*,\n\nI noticed your business doesn't have a website yet. Many new customers look a business up online before contacting it, and a website helps them trust you and reach you quickly.\n\nMay I share a free sample design for your business?\n\nReply STOP to opt out.",
-      "Hello *{{business_name}}*,\n\nA professional website helps new customers find your business, see your services and contact you directly on WhatsApp.\n\nI'd be happy to prepare a free sample homepage, with no obligation. Would that be useful?\n\nReply STOP to opt out.",
-      'Hello *{{business_name}}*,\n\nCustomers searching online tend to choose the businesses they can see clearly, and at the moment there is no website for yours.\n\nI build simple, fast websites with {{features}}. Would you be open to a quick look at a free demo?\n\nReply STOP to opt out.',
+      "Hello *{{business_name}}*, I noticed your business doesn't have a website yet. A simple one helps new customers trust you and reach you quickly.\n\nMay I prepare a free sample for you to look at?",
+      "Hello *{{business_name}}*, a website lets customers see your services and contact you directly, even when you're busy.\n\nWould you like me to prepare a free sample? No obligation.",
+      'Hello *{{business_name}}*, I build simple, professional websites for businesses like yours.\n\nCould I show you a free sample of how yours could look?',
     ],
   },
   Hindi: {
     Friendly: [
-      'नमस्ते *{{business_name}}*! 👋 हमने देखा कि आपकी अभी कोई website नहीं है।\n\nआजकल ज़्यादातर ग्राहक पहले Google पर देखते हैं, फिर कॉल करते हैं। एक simple website से वे आपकी सर्विस देख पाएँगे और सीधे WhatsApp पर मैसेज कर पाएँगे।\n\nक्या हम आपके लिए एक free sample design बना दें?\n\nमैसेज बंद करने के लिए STOP लिखें।',
-      'नमस्ते *{{business_name}}*! जब कोई आपके जैसा बिज़नेस online ढूँढता है, तो website वाले बिज़नेस को पहले कॉल आता है।\n\nहम mobile पर अच्छी दिखने वाली आसान website बनाते हैं, जिसमें {{features}} हो।\n\nएक छोटा demo देखना चाहेंगे?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+      'नमस्ते *{{business_name}}*! 👋 हमें आपके बिज़नेस की कोई website नहीं मिली। एक simple website से नए ग्राहक आपका काम देख पाएँगे और आसानी से संपर्क कर पाएँगे।\n\nक्या हम आपके लिए एक free sample बना दें?',
+      'नमस्ते *{{business_name}}*! आजकल ग्राहक कॉल करने से पहले online देखते हैं, पर अभी आपकी कोई website नहीं है।\n\nक्या हम एक free sample बनाकर दिखाएँ कि आपकी website कैसी दिखेगी?',
     ],
     Professional: [
-      'नमस्ते *{{business_name}}*,\n\nहमने देखा कि आपके बिज़नेस की अभी कोई website नहीं है। नए ग्राहक अक्सर पहले online जानकारी देखते हैं, और website से उनका भरोसा बढ़ता है।\n\nक्या हम आपके लिए एक free sample design भेजें?\n\nमैसेज बंद करने के लिए STOP लिखें।',
-      'नमस्ते *{{business_name}}*,\n\nएक professional website से नए ग्राहक आपकी सेवाएँ देख सकते हैं और सीधे WhatsApp पर संपर्क कर सकते हैं।\n\nबिना किसी obligation के, हम आपके लिए एक free sample homepage बना सकते हैं। क्या आप देखना चाहेंगे?\n\nमैसेज बंद करने के लिए STOP लिखें।',
+      'नमस्ते *{{business_name}}*, हमने देखा कि आपके बिज़नेस की अभी कोई website नहीं है। Website से नए ग्राहकों का भरोसा बढ़ता है।\n\nक्या हम आपके लिए एक free sample तैयार करें?',
+      'नमस्ते *{{business_name}}*, website से ग्राहक आपकी सेवाएँ देख सकते हैं और सीधे आपसे संपर्क कर सकते हैं।\n\nक्या हम आपके लिए एक free sample तैयार करें? कोई बाध्यता नहीं।',
     ],
   },
   Gujarati: {
     Friendly: [
-      'નમસ્તે *{{business_name}}*! 👋 મેં જોયું કે તમારી હજી કોઈ website નથી.\n\nઆજકાલ મોટાભાગના ગ્રાહકો પહેલા Google પર જુએ છે, પછી કૉલ કરે છે. એક સરળ website થી તેઓ તમારી સર્વિસ જોઈ શકશે અને સીધો WhatsApp પર મેસેજ કરી શકશે.\n\nશું હું તમારા માટે એક free sample design બનાવી આપું?\n\nમેસેજ બંધ કરવા STOP લખો.',
-      'નમસ્તે *{{business_name}}*! કોઈ તમારા જેવો બિઝનેસ online શોધે ત્યારે website વાળા બિઝનેસને પહેલો કૉલ આવે છે.\n\nહું mobile પર સરસ દેખાય એવી સરળ website બનાવું છું, જેમાં {{features}} હોય.\n\nએક નાનો demo જોવો ગમશે?\n\nમેસેજ બંધ કરવા STOP લખો.',
+      'નમસ્તે *{{business_name}}*! 👋 મને તમારા બિઝનેસની કોઈ website ન મળી. એક સરળ website થી નવા ગ્રાહકો તમારું કામ જોઈ શકશે અને સહેલાઈથી સંપર્ક કરી શકશે.\n\nશું હું તમારા માટે એક free sample બનાવી આપું?',
+      'નમસ્તે *{{business_name}}*! આજકાલ ગ્રાહકો કૉલ કરતા પહેલા online જુએ છે, પણ હજી તમારી કોઈ website નથી.\n\nશું હું એક free sample બનાવીને બતાવું કે તમારી website કેવી દેખાશે?',
     ],
     Professional: [
-      'નમસ્તે *{{business_name}}*,\n\nમેં જોયું કે તમારા બિઝનેસની હજી કોઈ website નથી. નવા ગ્રાહકો ઘણીવાર પહેલા online માહિતી જુએ છે, અને website થી તેમનો વિશ્વાસ વધે છે.\n\nશું હું તમારા માટે એક free sample design મોકલું?\n\nમેસેજ બંધ કરવા STOP લખો.',
-      'નમસ્તે *{{business_name}}*,\n\nએક professional website થી નવા ગ્રાહકો તમારી સેવાઓ જોઈ શકે છે અને સીધો WhatsApp પર સંપર્ક કરી શકે છે.\n\nકોઈ બંધન વગર, હું તમારા માટે એક free sample homepage બનાવી શકું. શું તમે જોવા માંગશો?\n\nમેસેજ બંધ કરવા STOP લખો.',
+      'નમસ્તે *{{business_name}}*, મેં જોયું કે તમારા બિઝનેસની હજી કોઈ website નથી. Website થી નવા ગ્રાહકોનો વિશ્વાસ વધે છે.\n\nશું હું તમારા માટે એક free sample તૈયાર કરું?',
+      'નમસ્તે *{{business_name}}*, website થી ગ્રાહકો તમારી સેવાઓ જોઈ શકે છે અને સીધો તમારો સંપર્ક કરી શકે છે.\n\nશું હું તમારા માટે એક free sample તૈયાર કરું? કોઈ બંધન નથી.',
     ],
   },
 };

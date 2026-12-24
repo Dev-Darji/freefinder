@@ -92,7 +92,7 @@ export function AnalyticsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Analytics"
         description="Discovery breakdown, website status split, and WhatsApp outreach conversion metrics."

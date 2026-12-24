@@ -235,7 +235,7 @@ export function DashboardPage() {
       tone: 'primary',
     },
     {
-      label: 'Without websites',
+      label: 'No website',
       value: stats?.withoutWebsites,
       icon: <Globe className="h-[18px] w-[18px]" />,
       helper: 'Primary outreach targets',
@@ -293,7 +293,7 @@ export function DashboardPage() {
   const totalStatusCount = (data?.statusSummary ?? []).reduce((sum, s) => sum + s.count, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title="Dashboard"
         description="Real-time pipeline across discovery, verification, approvals, and WhatsApp replies."
@@ -321,6 +321,7 @@ export function DashboardPage() {
             </RefreshButton>
             <Button
               variant="secondary"
+              className="hidden sm:inline-flex"
               leftIcon={<Megaphone className="h-4 w-4" />}
               onClick={() => void navigate('/campaigns?create=1')}
             >
@@ -340,7 +341,7 @@ export function DashboardPage() {
       {/* Primary KPI Strip: clean 4-column symmetrical grid */}
       <section
         aria-label="Primary metrics"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
       >
         {primaryStats.map((item, idx) => (
           <StatCard

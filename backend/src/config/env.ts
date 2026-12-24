@@ -35,7 +35,7 @@ const EnvSchema = z.object({
     .string()
     .default('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   GEMINI_DAILY_QUOTA_LIMIT: z.coerce.number().int().positive().default(500),
   GOOGLE_PLACES_API_KEY: z.string().default(''),
   PLACES_DAILY_QUOTA_LIMIT: z.coerce.number().int().positive().default(250),

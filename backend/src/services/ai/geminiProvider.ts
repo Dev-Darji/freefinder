@@ -27,11 +27,10 @@ const GeminiRawResponseSchema = z.object({
  * do not all open the same way.
  */
 export const MESSAGE_ANGLES = [
-  'People look a business up on Google before visiting or calling; without a website they often pick a competitor that has one.',
-  'A simple website makes a business look established and trustworthy to new customers who have never heard of it.',
-  'A website lets customers see what they offer and contact them on WhatsApp in one tap, even after closing hours.',
-  'Offer to make a free sample homepage for them first, so they can see it before deciding anything.',
-  'Customers searching "near me" for this kind of business find the ones with a website first.',
+  'Customers check a business online before they call or visit; with no website, they may go to another one.',
+  'A website makes the business look trustworthy to new customers who have never heard of it.',
+  'A website lets customers see what they offer and contact them in one tap, even when they are busy or closed.',
+  'Their regular customers could share one simple link with friends and family.',
 ] as const;
 
 const LANGUAGE_RULES: Record<MessageLanguage, string> = {
@@ -47,12 +46,6 @@ const TONE_RULES: Record<MessageTone, string> = {
   Professional: 'Polite and professional, confident but not formal or stiff.',
 };
 
-const OPT_OUT_LINE: Record<MessageLanguage, string> = {
-  English: 'Reply STOP to opt out.',
-  Hindi: 'मैसेज बंद करने के लिए STOP लिखें।',
-  Gujarati: 'મેસેજ બંધ કરવા STOP લખો.',
-};
-
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -65,29 +58,33 @@ const RESPONSE_SCHEMA = {
 
 export function buildProposalPrompt(input: AiGenerationInput, angle: string): string {
   const lines = [
-    'You write the FIRST WhatsApp message a freelance web designer sends to a local business that has no website.',
-    'The goal: get a reply. It must feel personal and human, not like a template or an ad.',
+    'You write a short WhatsApp message from a web designer to a local business owner whose business has no website.',
+    'It is a personal proposal to make them a website, not an advertisement. It should read like a real person typed it.',
     '',
     `Business name: ${input.businessName}`,
     `Type of business: ${input.category}`,
     `Website sections that suit this business: ${input.features.slice(0, 4).join(', ')}`,
-    `Angle to use: ${angle}`,
+    `Idea to build on: ${angle}`,
     '',
-    'Structure (3 short parts, separated by blank lines):',
-    `1. Greet them by business name once (you may wrap the name in *asterisks* for WhatsApp bold), then one line that shows you understand a ${input.category} business and noticed they have no website.`,
-    '2. One concrete benefit for THIS kind of business, using at most two of the sections above in plain words.',
-    '3. One easy yes/no question as the call to action (for example offering a free sample design or a quick look).',
-    `Then end with this exact line on its own: "${OPT_OUT_LINE[input.language]}"`,
+    'Write exactly 2 short parts, separated by one blank line:',
+    `1. "Hi" plus the business name (wrap the name in *asterisks* for WhatsApp bold), then ONE sentence on what a website would do for a ${input.category} business specifically, in everyday words (for example: customers could see your menu and photos, your services and timings, your work). Use at most two of the sections above.`,
+    '2. ONE friendly question offering to make a free sample website for them to see. You may add a very short, polite "no pressure" style phrase.',
     '',
     'Rules:',
     `- ${LANGUAGE_RULES[input.language]}`,
     `- Tone: ${TONE_RULES[input.tone]}`,
-    '- 35 to 65 words in total, including the opt-out line. Short sentences.',
+    '- 25 to 45 words in total. Simple words a busy shop owner understands at a glance.',
+    '- No technical or marketing words: no "online presence", "digital", "SEO", "mobile-friendly", "responsive", "solutions", "boost", "grow your business".',
+    '- Do NOT add any opt-out, unsubscribe or "reply STOP" line, and no "reply YES" instructions.',
     '- Do NOT mention any city, area, street, address or location.',
     '- Do NOT invent facts: no ratings, reviews, prices, discounts, years in business, awards, statistics or guarantees.',
-    '- Do NOT invent a sender name or company name, and do not add a signature.',
+    '- Do NOT invent a sender name or company name, and no signature.',
     '- No links, no hashtags, no ALL CAPS, at most one emoji.',
-    '- Avoid cliches like "I hope this message finds you well", "Dear Sir/Madam", "in today\'s digital world", "boost your business".',
+    '- No cliches like "I hope this message finds you well", "Dear Sir/Madam", "in today\'s world".',
+    '',
+    'Two examples of the style (do not copy them; write for the business above):',
+    '"Hi *Spice Garden*! People like to see the menu and food photos before choosing where to eat, and a simple website would show them yours.\\n\\nShall I make you a free sample to see? No pressure."',
+    '"Hi *Glow Studio*! A small website would let customers see your services and timings and message you to book, even when you are busy.\\n\\nCan I make a free sample for you to look at?"',
     '',
     'Return JSON with: businessName (as given), suggestedFeatures (2 to 4 short website sections you referred to or recommend), message (the full WhatsApp text).',
   ];
@@ -101,6 +98,27 @@ export function buildProposalPrompt(input: AiGenerationInput, angle: string): st
   }
 
   return lines.join('\n');
+}
+
+const OPT_OUT_SENTENCE_PATTERNS = [
+  // "Reply STOP to opt out.", "Text STOP if ..."
+  /[^.!?\n]*\b(?:reply|text|send|type)\s+["'*]?STOP["'*]?(?:\s[^.!?\n]*)?[.!?]?/gi,
+  // "... to opt out." / "... unsubscribe ..."
+  /[^.!?\n]*\b(?:opt[\s-]?out|unsubscribe)\b[^.!?\n]*[.!?]?/gi,
+  // Hindi / Gujarati: "... STOP लिखें।", "... STOP લખો."
+  /[^।.!?\n]*STOP[^।.!?\n]*(?:लिखें|लिखिए|लिखे|भेजें|લખો|મોકલો)[^।.!?\n]*[।.!?]?/g,
+];
+
+/** Drops ad-style opt-out sentences ("Reply STOP to opt out") if the model adds one anyway. */
+export function stripOptOutLines(message: string): string {
+  let text = message;
+  for (const pattern of OPT_OUT_SENTENCE_PATTERNS) text = text.replace(pattern, '');
+  return text
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /** Google's own error text (e.g. "API key not valid"), short and without the key. */
@@ -258,6 +276,7 @@ export class GeminiMessageProvider implements AiMessageProvider {
       );
     }
 
-    return { ...validated.data, message: validated.data.message.trim() };
+    const message = stripOptOutLines(validated.data.message);
+    return { ...validated.data, message: message || validated.data.message.trim() };
   }
 }

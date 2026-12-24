@@ -4,6 +4,7 @@ import {
   GeminiMessageProvider,
   buildProposalPrompt,
   describeGeminiError,
+  stripOptOutLines,
   thinkingConfigFor,
 } from '../src/services/ai/geminiProvider.js';
 import {
@@ -85,7 +86,10 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     });
 
     expect(result.businessName).toBe('Royal Spice Restaurant');
-    expect(result.message).toContain('STOP');
+    // The ad-style opt-out sentence the model added is removed.
+    expect(result.message).toBe(
+      'Hello Royal Spice Restaurant! Would you like to preview a website demo?',
+    );
 
     const fetchQuota = vi
       .fn<typeof fetch>()
@@ -106,7 +110,7 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     ).rejects.toThrow(AppError);
   });
 
-  it('renders every built-in fallback with the business name and STOP line, and no location', () => {
+  it('renders every built-in fallback short, with the business name, no location and no STOP line', () => {
     for (const lang of ['English', 'Hindi', 'Gujarati'] as const) {
       for (const tone of ['Friendly', 'Professional'] as const) {
         const variants = BUILTIN_FALLBACK_TEMPLATES[lang][tone];
@@ -121,8 +125,10 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
           });
           expect(rendered).toContain('Royal Spice');
           expect(rendered).not.toContain('Surat');
-          expect(rendered).toContain('STOP');
+          expect(rendered).not.toContain('STOP');
           expect(rendered).not.toMatch(/\{\{|\}\}/);
+          expect(rendered.split(/\s+/).length).toBeLessThanOrEqual(45);
+          expect(rendered).toMatch(/free sample/i);
         }
       }
     }
@@ -146,7 +152,8 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     expect(prompt).toContain('Royal Spice');
     expect(prompt).toContain('Angle A');
     expect(prompt).toContain('Do NOT mention any city');
-    expect(prompt).toContain('STOP');
+    expect(prompt).toContain('Do NOT add any opt-out');
+    expect(prompt).toContain('25 to 45 words');
     expect(prompt).not.toContain('previous draft');
 
     const regen = buildProposalPrompt({ ...input, avoidMessage: 'Old draft text' }, 'Angle B');
@@ -184,7 +191,7 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
       tone: 'Friendly',
       avoidMessage: 'Previous text',
     });
-    expect(result.message).toBe(answer.message);
+    expect(result.message).toBe('Hi *Royal Spice*! Want a free sample website?');
 
     const init = fetchMock.mock.calls[0]?.[1];
     const rawBody = init?.body;
@@ -282,5 +289,25 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
     });
     expect(result.businessName).toBe('Royal Spice');
     expect(result.suggestedFeatures).toEqual(['A', 'B', 'C', 'D', 'E']);
+  });
+
+  it('removes ad-style opt-out sentences in English, Hindi and Gujarati, and keeps the rest', () => {
+    expect(
+      stripOptOutLines(
+        'Hi *Royal Spice*! A website would help.\n\nShall I make a free sample?\n\nReply STOP to opt out.',
+      ),
+    ).toBe('Hi *Royal Spice*! A website would help.\n\nShall I make a free sample?');
+    expect(stripOptOutLines('Shall I make a free sample? Reply STOP to opt out.')).toBe(
+      'Shall I make a free sample?',
+    );
+    expect(stripOptOutLines('क्या हम free sample बना दें?\n\nमैसेज बंद करने के लिए STOP लिखें।')).toBe(
+      'क्या हम free sample बना दें?',
+    );
+    expect(stripOptOutLines('શું હું free sample બનાવી આપું?\n\nમેસેજ બંધ કરવા STOP લખો.')).toBe(
+      'શું હું free sample બનાવી આપું?',
+    );
+    const clean =
+      'Hi *Glow Studio*! Customers could see your services.\n\nCan I make a free sample?';
+    expect(stripOptOutLines(clean)).toBe(clean);
   });
 });

@@ -3,7 +3,7 @@ import { CATEGORY_FEATURES_MAP } from '@lead-finder/shared';
 import type { MessageLanguage, MessageTone } from '@lead-finder/shared';
 
 // Bump when the prompt or built-in templates change, so old cached drafts are not reused.
-export const MESSAGE_TEMPLATE_VERSION = 'v2';
+export const MESSAGE_TEMPLATE_VERSION = 'v3';
 
 export function getMappedFeaturesForCategory(category: string): readonly string[] {
   const mapped = CATEGORY_FEATURES_MAP[category];
