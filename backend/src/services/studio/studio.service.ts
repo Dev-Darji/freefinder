@@ -1,7 +1,9 @@
 import type {
+  AiQuota,
   AuthUser,
   BatchGenerateItemResult,
   BatchGenerateRequest,
+  CommonMessage,
   CreateTemplateRequest,
   GenerateMessageRequest,
   LeadStatus,
@@ -12,8 +14,11 @@ import type {
   MessageTemplate,
   MessageTone,
   StudioDatasetResponse,
+  UpdateCommonMessageRequest,
+  UpdateCommonMessageResponse,
   UpdateMessageDraftRequest,
 } from '@lead-finder/shared';
+import { COMMON_MESSAGE_CATEGORY } from '@lead-finder/shared';
 import { env } from '../../config/env.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { ApiUsageModel } from '../../models/ApiUsage.model.js';
@@ -123,6 +128,33 @@ export class StudioService {
     return new GeminiMessageProvider(creds.geminiApiKey, creds.geminiModel);
   }
 
+  private async countAiRequestsToday(auth: AuthUser): Promise<number> {
+    const usage = await ApiUsageModel.aggregate<{ total: number }>([
+      {
+        $match: {
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          provider: 'gemini',
+          dateKey: new Date().toISOString().slice(0, 10),
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$requestCount' } } },
+    ]);
+    return usage[0]?.total ?? 0;
+  }
+
+  public async getAiQuota(auth: AuthUser): Promise<AiQuota> {
+    const [usedToday, provider] = await Promise.all([
+      this.countAiRequestsToday(auth),
+      this.getAiProviderForAuth(auth),
+    ]);
+    return {
+      usedToday,
+      dailyLimit: this.dailyQuotaLimit,
+      configured: provider.isConfigured(),
+    };
+  }
+
   public async getStudioDataset(auth: AuthUser): Promise<StudioDatasetResponse> {
     const [messages, templates, leads, activeAiProvider] = await Promise.all([
       MessageModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
@@ -132,12 +164,23 @@ export class StudioService {
         .sort({ updatedAt: -1 })
         .lean(),
       LeadModel.find({ userId: auth.userId, workspaceId: auth.workspaceId })
-        .select({ _id: 1, name: 1, category: 1, city: 1, phone: 1 })
+        .select({
+          _id: 1,
+          name: 1,
+          category: 1,
+          city: 1,
+          phone: 1,
+          leadStatus: 1,
+          lastContactedAt: 1,
+          createdAt: 1,
+        })
         .lean(),
       this.getAiProviderForAuth(auth),
     ]);
 
     const leadMap = new Map(leads.map((l) => [String(l._id), l]));
+    const common = templates.find((t) => t.category === COMMON_MESSAGE_CATEGORY);
+    const commonId = common ? String(common._id) : null;
 
     const drafts: MessageDraft[] = messages.map((m) => {
       const lead = leadMap.get(m.leadId);
@@ -158,37 +201,34 @@ export class StudioService {
         generatedAt: m.createdAt.toISOString(),
         approvedAt: m.approvedAt ? m.approvedAt.toISOString() : null,
         errorReason: null,
+        leadStatus: lead?.leadStatus,
+        lastContactedAt: lead?.lastContactedAt ?? null,
+        leadCreatedAt: lead?.createdAt.toISOString(),
+        usesCommonMessage: commonId !== null && m.templateId === commonId,
       };
     });
 
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const usageAgg = await ApiUsageModel.aggregate<{ total: number }>([
-      {
-        $match: {
-          userId: auth.userId,
-          workspaceId: auth.workspaceId,
-          provider: 'gemini',
-          dateKey: todayKey,
-        },
-      },
-      { $group: { _id: null, total: { $sum: '$requestCount' } } },
-    ]);
-    const usedToday = usageAgg[0]?.total ?? 0;
+    const usedToday = await this.countAiRequestsToday(auth);
 
     return {
       drafts,
-      templates: templates.map((t) => ({
-        id: String(t._id),
-        name: t.name,
-        category: t.category,
-        language: t.language,
-        tone: t.tone,
-        body: t.body,
-        isDefault: t.isDefault,
-        whatsappTemplateName: t.whatsappTemplateName,
-        whatsappTemplateApproved: t.whatsappTemplateApproved,
-        updatedAt: t.updatedAt.toISOString(),
-      })),
+      commonMessage: common
+        ? { body: common.body, language: common.language, tone: common.tone }
+        : null,
+      templates: templates
+        .filter((t) => t.category !== COMMON_MESSAGE_CATEGORY)
+        .map((t) => ({
+          id: String(t._id),
+          name: t.name,
+          category: t.category,
+          language: t.language,
+          tone: t.tone,
+          body: t.body,
+          isDefault: t.isDefault,
+          whatsappTemplateName: t.whatsappTemplateName,
+          whatsappTemplateApproved: t.whatsappTemplateApproved,
+          updatedAt: t.updatedAt.toISOString(),
+        })),
       aiConfigured: activeAiProvider.isConfigured(),
       aiQuotaExhausted: usedToday >= this.dailyQuotaLimit,
     };
@@ -322,6 +362,9 @@ export class StudioService {
           userId: auth.userId,
           workspaceId: auth.workspaceId,
           language: request.language,
+          // The common message has its own flow; reusing it here would make every
+          // "Regenerate" without AI return the same text.
+          category: { $ne: COMMON_MESSAGE_CATEGORY },
         }).lean());
 
       templateId = matchedTemplate ? String(matchedTemplate._id) : null;
@@ -450,7 +493,11 @@ export class StudioService {
       );
     }
 
-    if (payload.body !== undefined) existing.body = payload.body;
+    if (payload.body !== undefined && payload.body !== existing.body) {
+      existing.body = payload.body;
+      // Hand-edited: from now on this business keeps its own message.
+      existing.templateId = null;
+    }
     if (payload.language !== undefined) existing.language = payload.language;
     if (payload.tone !== undefined) existing.tone = payload.tone;
     if (payload.approvalStatus !== undefined) existing.approvalStatus = payload.approvalStatus;
@@ -635,6 +682,12 @@ export class StudioService {
       },
     );
 
+    // Sending is the approval: lock the text and take it out of the "awaiting approval" count.
+    await MessageModel.updateOne(
+      { _id: draft._id },
+      { $set: { approvalStatus: 'approved', approvedAt: new Date(now) } },
+    );
+
     await AuditLogModel.create({
       userId: auth.userId,
       workspaceId: auth.workspaceId,
@@ -646,6 +699,215 @@ export class StudioService {
     });
 
     return { leadId: draft.leadId, leadStatus: nextStatus, lastContactedAt: now };
+  }
+
+  /** The shared message as stored, written on first use. */
+  private async getCommonTemplate(auth: AuthUser) {
+    return TemplateModel.findOne({
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+      category: COMMON_MESSAGE_CATEGORY,
+    }).lean();
+  }
+
+  /**
+   * Writes one message with {{business_name}} left in place, so a single AI call covers
+   * every business. Falls back to a built-in message when AI is unavailable.
+   */
+  private async composeCommonBody(
+    auth: AuthUser,
+    language: MessageLanguage,
+    tone: MessageTone,
+    previousBody: string,
+  ): Promise<{ body: string; errorReason: string | null }> {
+    const provider = await this.getAiProviderForAuth(auth);
+    let errorReason: string | null = null;
+
+    if (provider.isConfigured()) {
+      const today = new Date().toISOString();
+      let errorCode: string | undefined;
+      try {
+        const result = await provider.generateMessage({
+          businessName: '{{business_name}}',
+          category: 'local',
+          features: ['Services overview', 'Work gallery', 'Timings', 'Contact'],
+          language,
+          tone,
+          avoidMessage: previousBody || undefined,
+        });
+        if (result.message.includes('{{business_name}}')) {
+          return { body: result.message, errorReason: null };
+        }
+        errorCode = 'GEMINI_MISSING_PLACEHOLDER';
+        errorReason = 'AI left out the business name.';
+      } catch (err) {
+        errorCode = err instanceof AppError ? err.code : 'GEMINI_ERROR';
+        errorReason = err instanceof Error ? err.message : 'AI generation failed.';
+      } finally {
+        await ApiUsageModel.create({
+          userId: auth.userId,
+          workspaceId: auth.workspaceId,
+          provider: 'gemini',
+          operation: 'gemini:generateContent',
+          requestCount: 1,
+          dateKey: today.slice(0, 10),
+          monthKey: today.slice(0, 7),
+          status: errorCode ? 'error' : 'success',
+          ...(errorCode ? { errorCode } : {}),
+        });
+      }
+    }
+
+    const variants = BUILTIN_FALLBACK_TEMPLATES[language][tone].filter((v) => v !== previousBody);
+    const body = variants[Math.floor(Math.random() * variants.length)];
+    return { body: body ?? buildBuiltinFallbackTemplate(language, tone), errorReason };
+  }
+
+  /**
+   * Saves (or rewrites) the common message and applies it to every unsent draft that
+   * still follows it. Drafts the user edited or regenerated on their own are kept.
+   */
+  public async updateCommonMessage(
+    auth: AuthUser,
+    request: UpdateCommonMessageRequest,
+  ): Promise<UpdateCommonMessageResponse> {
+    const { language, tone } = request;
+    const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
+    const previous = await this.getCommonTemplate(auth);
+    const { body, errorReason } = request.body
+      ? { body: request.body, errorReason: null }
+      : await this.composeCommonBody(auth, language, tone, previous?.body ?? '');
+
+    const saved = await TemplateModel.findOneAndUpdate(
+      { ...scope, category: COMMON_MESSAGE_CATEGORY },
+      { $set: { name: 'Common message', language, tone, body, isDefault: false } },
+      { upsert: true, new: true },
+    ).lean();
+
+    const drafts = await MessageModel.find(
+      { ...scope, templateId: String(saved._id), approvalStatus: { $ne: 'approved' } },
+      { leadId: 1 },
+    ).lean();
+    const leads = await LeadModel.find(
+      { ...scope, _id: { $in: drafts.map((d) => d.leadId) }, lastContactedAt: null },
+      { name: 1, city: 1, category: 1 },
+    ).lean();
+
+    if (leads.length > 0) {
+      await MessageModel.bulkWrite(
+        leads.map((lead) => ({
+          updateOne: {
+            filter: {
+              ...scope,
+              leadId: String(lead._id),
+              templateId: String(saved._id),
+              approvalStatus: { $ne: 'approved' as const },
+            },
+            update: {
+              $set: {
+                body: renderTemplateBody({
+                  templateBody: body,
+                  businessName: lead.name,
+                  city: lead.city,
+                  features: getMappedFeaturesForCategory(lead.category),
+                }),
+                language,
+                tone,
+              },
+            },
+          },
+        })),
+      );
+    }
+
+    return { commonMessage: { body, language, tone }, updatedDrafts: leads.length, errorReason };
+  }
+
+  /**
+   * Makes a ready-to-send draft from the common message for each lead. Skips leads
+   * without a phone, and any phone number that already has a draft, was contacted or
+   * opted out, even when it is listed under another business name.
+   */
+  public async prepareDraftsFromCommon(
+    auth: AuthUser,
+    leadIds: readonly string[],
+    defaults: Pick<CommonMessage, 'language' | 'tone'>,
+  ): Promise<number> {
+    if (leadIds.length === 0) return 0;
+    const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
+
+    let common = await this.getCommonTemplate(auth);
+    if (common?.language !== defaults.language || common.tone !== defaults.tone) {
+      await this.updateCommonMessage(auth, defaults);
+      common = await this.getCommonTemplate(auth);
+    }
+    if (!common) return 0;
+    const commonId = String(common._id);
+
+    const leads = await LeadModel.find({
+      ...scope,
+      _id: { $in: leadIds },
+      normalizedPhone: { $ne: null },
+    }).lean();
+    const samePhone = await LeadModel.find(
+      { ...scope, normalizedPhone: { $in: leads.map((l) => l.normalizedPhone) } },
+      { normalizedPhone: 1, leadStatus: 1, lastContactedAt: 1 },
+    ).lean();
+    const drafted = new Set(
+      (
+        await MessageModel.find(
+          { ...scope, leadId: { $in: samePhone.map((l) => String(l._id)) } },
+          { leadId: 1 },
+        ).lean()
+      ).map((m) => m.leadId),
+    );
+    const usedPhones = new Set(
+      samePhone
+        .filter(
+          (l) =>
+            l.lastContactedAt !== null ||
+            !PRE_CONTACT_STATUSES.has(l.leadStatus) ||
+            drafted.has(String(l._id)),
+        )
+        .map((l) => l.normalizedPhone),
+    );
+
+    const ready = leads.filter((lead) => {
+      if (usedPhones.has(lead.normalizedPhone)) return false;
+      usedPhones.add(lead.normalizedPhone);
+      return true;
+    });
+    if (ready.length === 0) return 0;
+
+    const { body, language, tone } = common;
+    await MessageModel.insertMany(
+      ready.map((lead) => {
+        const features = [...getMappedFeaturesForCategory(lead.category)];
+        return {
+          ...scope,
+          leadId: String(lead._id),
+          cacheKey: `common:${commonId}`,
+          language,
+          tone,
+          source: 'template' as const,
+          approvalStatus: 'awaiting_approval' as const,
+          body: renderTemplateBody({
+            templateBody: body,
+            businessName: lead.name,
+            city: lead.city,
+            features,
+          }),
+          suggestedFeatures: features,
+          templateId: commonId,
+          approvedAt: null,
+        };
+      }),
+    );
+    await LeadModel.updateMany(
+      { ...scope, _id: { $in: ready.map((l) => l._id) } },
+      { $set: { leadStatus: 'Awaiting Approval' } },
+    );
+    return ready.length;
   }
 
   public async createTemplate(

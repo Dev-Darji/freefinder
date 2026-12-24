@@ -5,6 +5,7 @@ import {
   CreateTemplateRequestSchema,
   GenerateMessageRequestSchema,
   MarkDraftSentRequestSchema,
+  UpdateCommonMessageRequestSchema,
   UpdateMessageDraftRequestSchema,
 } from '@lead-finder/shared';
 import { AppError } from '../middleware/errorHandler.js';
@@ -20,6 +21,15 @@ export function createStudioController(studioService: StudioService) {
         if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
         const data = await studioService.getStudioDataset(req.auth);
         sendSuccess(res, data, 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    getQuota: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        sendSuccess(res, await studioService.getAiQuota(req.auth), 200);
       } catch (err) {
         next(err);
       }
@@ -48,6 +58,23 @@ export function createStudioController(studioService: StudioService) {
         }
         const results = await studioService.batchGenerate(req.auth, parsed.data);
         sendSuccess(res, results, 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    updateCommonMessage: async (
+      req: TypedRequest,
+      res: Response,
+      next: NextFunction,
+    ): Promise<void> => {
+      try {
+        if (!req.auth) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        const parsed = UpdateCommonMessageRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Invalid common message payload.');
+        }
+        sendSuccess(res, await studioService.updateCommonMessage(req.auth, parsed.data), 200);
       } catch (err) {
         next(err);
       }

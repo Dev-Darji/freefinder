@@ -34,6 +34,8 @@ function buildLeadFilterParams(query: LeadFilters): URLSearchParams {
   if (query.leadStatus) params.set('leadStatus', query.leadStatus);
   if (query.eligibility) params.set('eligibility', query.eligibility);
   if (query.listId) params.set('listId', query.listId);
+  if (query.createdFrom) params.set('createdFrom', query.createdFrom);
+  if (query.createdTo) params.set('createdTo', query.createdTo);
   return params;
 }
 

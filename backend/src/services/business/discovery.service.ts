@@ -10,13 +10,16 @@ import type {
   VerifyWebsiteRequest,
   VerifyWebsiteResponse,
 } from '@lead-finder/shared';
+import { BUSINESS_CATEGORIES, isLikelyIndianLandline } from '@lead-finder/shared';
 import { env } from '../../config/env.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { ApiUsageModel } from '../../models/ApiUsage.model.js';
+import { AutopilotProgressModel } from '../../models/Autopilot.model.js';
 import { LeadModel } from '../../models/Lead.model.js';
 import { SearchModel } from '../../models/Search.model.js';
 import { WebsiteVerificationService } from '../website-verification/websiteVerifier.service.js';
-import type { BusinessDiscoveryProvider } from './businessProvider.interface.js';
+import { normalizePhoneNumber } from '../../utils/normalize.js';
+import type { BusinessDiscoveryProvider, ExploreOutput } from './businessProvider.interface.js';
 import {
   buildFallbackIdentityKey,
   deduplicateDiscoveryResults,
@@ -255,6 +258,21 @@ export function createDiscoveryProvider(
   return places.isConfigured() ? places : new OpenStreetMapProvider({ websiteVerifier });
 }
 
+/** Requests one autopilot run may make; free searches run at about one per second. */
+const EXPLORE_CALL_BUDGET = { openstreetmap: 60, places: 15 } as const;
+/** A fully searched location is looked at again after this long, as listings change. */
+const EXPLORE_REVISIT_MS = 30 * 24 * 60 * 60 * 1000;
+
+export interface ExploreOutcome {
+  items: BusinessDiscoveryItem[];
+  found: number;
+  withoutWebsite: number;
+  alreadyInLeads: number;
+  noPhone: number;
+  locations: string[];
+  exhausted: boolean;
+}
+
 function getDateKeys(now: Date = new Date()): { dateKey: string; monthKey: string } {
   const iso = now.toISOString();
   return {
@@ -386,6 +404,146 @@ export class DiscoveryService {
       quotaUsedToday: usedToday + quotaCost,
       quotaLimitDaily: this.dailyQuotaLimit,
     };
+  }
+
+  /**
+   * Autopilot's search. Goes through every search phrase of each location in turn and
+   * remembers where it stopped, so each run covers new ground instead of repeating the
+   * last one. Returns up to `target` businesses with a phone, no website, and a number
+   * that is not in the workspace's leads yet.
+   */
+  public async explore(
+    auth: AuthUser,
+    params: { locations: readonly string[]; category: string; target: number },
+  ): Promise<ExploreOutcome> {
+    const { category, target } = params;
+    const provider = await this.getProviderForAuth(auth);
+    const isPlaces = provider.providerName === 'places';
+    const phrases =
+      provider.explorePhrases?.(category) ??
+      (category === 'All' ? BUSINESS_CATEGORIES.map((c) => c.label) : [category]);
+    const budget = EXPLORE_CALL_BUDGET[isPlaces ? 'places' : 'openstreetmap'];
+
+    const { dateKey, monthKey } = getDateKeys();
+    const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
+    const { usedToday } = await this.storage.getUsageCounts(
+      auth.userId,
+      auth.workspaceId,
+      dateKey,
+      monthKey,
+    );
+    assertDailyQuotaAvailable(usedToday, this.dailyQuotaLimit, 1);
+
+    const known = await this.storage.findExistingLeadIdentities(auth.userId, auth.workspaceId);
+    const knownPlaces = new Set(known.map((l) => l.placeId));
+    const knownPhones = new Set(known.map((l) => l.normalizedPhone));
+    const seenPlaces = new Set<string>();
+    const outcome: ExploreOutcome = {
+      items: [],
+      found: 0,
+      withoutWebsite: 0,
+      alreadyInLeads: 0,
+      noPhone: 0,
+      locations: [],
+      exhausted: false,
+    };
+    let calls = 0;
+    let failure: Error | null = null;
+    const stopped = () =>
+      failure !== null ||
+      outcome.items.length >= target ||
+      calls >= budget ||
+      (isPlaces && usedToday + calls >= this.dailyQuotaLimit);
+
+    const searchPhrase = async (phrase: string, city: string): Promise<ExploreOutput> => {
+      if (provider.explorePhrase) return provider.explorePhrase(phrase, city, category);
+      const result = await provider.searchBusinesses({
+        city,
+        category: phrase,
+        radiusKm: 10,
+        websiteStatus: 'ALL',
+        maxResults: 50,
+        page: 1,
+        pageSize: 50,
+      });
+      return {
+        items: result.items.filter((i) => i.websiteStatus === 'NO_WEBSITE_DETECTED'),
+        seen: result.items.length,
+        apiCallsMade: result.apiCallsMade,
+      };
+    };
+
+    for (const location of params.locations) {
+      if (stopped()) break;
+      const key = { ...scope, location: location.trim().toLowerCase(), category };
+      const progress = await AutopilotProgressModel.findOne(key).lean();
+      const finishedAt = progress?.finishedAt?.getTime() ?? null;
+      if (finishedAt !== null && Date.now() - finishedAt < EXPLORE_REVISIT_MS) continue;
+
+      outcome.locations.push(location);
+      let step = finishedAt === null ? (progress?.nextStep ?? 0) : 0;
+      while (step < phrases.length && !stopped()) {
+        let output: ExploreOutput;
+        try {
+          output = await searchPhrase(phrases[step] ?? category, location);
+        } catch (err) {
+          failure = err instanceof Error ? err : new Error('Search failed.');
+          break;
+        }
+        calls += Math.max(1, output.apiCallsMade);
+        outcome.found += output.seen;
+
+        let leftOver = false;
+        // Mobiles first: landlines are rarely on WhatsApp.
+        const landline = (i: BusinessDiscoveryItem) =>
+          Number(isLikelyIndianLandline(normalizePhoneNumber(i.phone) ?? ''));
+        for (const item of [...output.items].sort((a, b) => landline(a) - landline(b))) {
+          if (seenPlaces.has(item.placeId)) continue;
+          const phone = normalizePhoneNumber(item.phone);
+          const isKnown =
+            knownPlaces.has(item.placeId) || (phone !== null && knownPhones.has(phone));
+          if (!isKnown && phone !== null && outcome.items.length >= target) {
+            leftOver = true;
+            continue;
+          }
+          seenPlaces.add(item.placeId);
+          outcome.withoutWebsite += 1;
+          if (isKnown) outcome.alreadyInLeads += 1;
+          else if (phone === null) outcome.noPhone += 1;
+          else {
+            knownPhones.add(phone);
+            outcome.items.push(item);
+          }
+        }
+        // More than asked for: search this phrase again next time to pick up the rest.
+        if (!leftOver) step += 1;
+      }
+      await AutopilotProgressModel.updateOne(
+        key,
+        {
+          $set: { nextStep: step, finishedAt: step >= phrases.length ? new Date() : null },
+        },
+        { upsert: true },
+      );
+    }
+
+    if (calls > 0 || failure !== null) {
+      await this.storage.recordUsage({
+        ...scope,
+        operation: DiscoveryService.usageOperation(provider),
+        requestCount: isPlaces ? Math.max(1, calls) : 1,
+        dateKey,
+        monthKey,
+        status: failure === null ? 'success' : 'error',
+        ...(failure === null
+          ? {}
+          : { errorCode: failure instanceof AppError ? failure.code : 'EXPLORE_ERROR' }),
+      });
+    }
+    // Keep what was found before a failure; only a run with nothing to show reports it.
+    if (failure !== null && outcome.items.length === 0) throw failure;
+    outcome.exhausted = outcome.items.length === 0 && !stopped();
+    return outcome;
   }
 
   public async saveDiscoveredLeads(

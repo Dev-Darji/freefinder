@@ -22,6 +22,14 @@ export function loginController(req: TypedRequest, res: Response): void {
     throw new AppError(400, 'VALIDATION_ERROR', 'Email and password are required.');
   }
 
+  if (!env.LOGIN_ENABLED) {
+    throw new AppError(
+      503,
+      'LOGIN_NOT_CONFIGURED',
+      'Sign-in is off until WORKSPACE_ADMIN_PASSWORD is set to a private password on the server.',
+    );
+  }
+
   const { email, password } = parsed.data;
 
   if (

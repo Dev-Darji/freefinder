@@ -82,6 +82,12 @@ export class LeadService {
     if (query.listId && query.listId !== 'ALL') {
       filter.listIds = query.listId;
     }
+    if (query.createdFrom || query.createdTo) {
+      filter.createdAt = {
+        ...(query.createdFrom ? { $gte: new Date(query.createdFrom) } : {}),
+        ...(query.createdTo ? { $lt: new Date(query.createdTo) } : {}),
+      };
+    }
     if (query.search && query.search.trim().length > 0) {
       const escaped = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, 'i');

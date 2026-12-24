@@ -63,6 +63,8 @@ export interface PlatformAdapter {
   config: {
     getApiBaseUrl(): string;
     getRouterMode(): 'browser' | 'hash';
+    /** Address customers can open, or null on a developer machine or inside an app shell. */
+    getPublicSiteUrl(): string | null;
     isNativeWebView(): boolean;
   };
 }

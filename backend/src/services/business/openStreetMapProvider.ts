@@ -1,9 +1,15 @@
 import { z } from 'zod';
-import type { BusinessDiscoveryItem, DiscoverySearchRequest } from '@lead-finder/shared';
+import type {
+  BusinessDiscoveryItem,
+  DiscoverySearchRequest,
+  VerifyWebsiteResponse,
+} from '@lead-finder/shared';
 import { AppError } from '../../middleware/errorHandler.js';
 import { WebsiteVerificationService } from '../website-verification/websiteVerifier.service.js';
+import { isDomainOnDenylist, normalizeWebsiteUrl } from '../website-verification/urlNormalizer.js';
 import type {
   BusinessDiscoveryProvider,
+  ExploreOutput,
   ProviderSearchOutput,
 } from './businessProvider.interface.js';
 
@@ -24,6 +30,8 @@ const NOMINATIM_PAGE_LIMIT = 40;
 const EXTRA_PAGE_BUDGET = 4;
 /** Hard cap per search: at ~1 request/second this bounds a search to ~35 seconds. */
 const MAX_REQUESTS_PER_SEARCH = 32;
+/** Pages autopilot reads per phrase before moving on. */
+const MAX_EXPLORE_PAGES = 3;
 const REQUEST_INTERVAL_MS = 1100;
 const RETRY_DELAY_MS = 2000;
 const SOURCE_LABEL = 'OpenStreetMap';
@@ -268,43 +276,95 @@ export class OpenStreetMapProvider implements BusinessDiscoveryProvider {
       5,
     );
 
-    const items: BusinessDiscoveryItem[] = selected.map((entry, idx) => {
-      const name = (entry.result.name ?? '').trim();
-      const city = cityFromAddress(entry.result.address, request.city);
-      const verification = verifications[idx] ?? {
-        websiteStatus: 'INCONCLUSIVE' as const,
-        officialWebsite: null,
-        evidence: {
-          checkedUrl: entry.website,
-          normalisedDomain: null,
-          httpStatus: null,
-          reason: 'Verification skipped.',
-          denylistMatched: false,
-          checkedAt: new Date().toISOString(),
-          sourcesChecked: [SOURCE_LABEL],
-        },
-      };
-      const placeId = `osm:${entry.key}`;
-
-      return {
-        id: placeId,
-        placeId,
-        name,
-        category: request.category === 'All' ? humanize(entry.result.type) : request.category,
-        address: addressLine(entry.result, name, city),
-        city,
-        phone: entry.phone,
-        officialWebsite: verification.officialWebsite,
-        mapLink: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${city}`)}`,
-        rating: null,
-        reviewCount: null,
-        websiteStatus: verification.websiteStatus,
-        evidence: verification.evidence,
-        alreadyInLeads: false,
-      };
-    });
+    const items = selected.map((entry, idx) =>
+      this.toItem(entry, verifications[idx], request.city, request.category),
+    );
 
     return { items, nextPageToken: null, apiCallsMade };
+  }
+
+  public explorePhrases(category: string): readonly string[] {
+    return phrasesForCategory(category);
+  }
+
+  /** One phrase in one city. Businesses with their own website are only counted. */
+  public async explorePhrase(
+    phrase: string,
+    city: string,
+    category: string,
+  ): Promise<ExploreOutput> {
+    const found = new Map<string, Candidate>();
+    const excludeIds: number[] = [];
+    let apiCallsMade = 0;
+    while (apiCallsMade < MAX_EXPLORE_PAGES) {
+      // Also before the first page: autopilot calls this in a row.
+      if (this.requestIntervalMs > 0) await sleep(this.requestIntervalMs);
+      const page = await this.fetchPage(`${phrase} in ${city}`, excludeIds);
+      apiCallsMade += 1;
+      const before = found.size;
+      for (const result of page) {
+        excludeIds.push(result.place_id);
+        if (!this.isBusiness(result)) continue;
+        const key = `${result.osm_type ?? 'node'}/${result.osm_id ?? result.place_id}`;
+        found.set(key, toCandidate(key, result));
+      }
+      if (page.length < NOMINATIM_PAGE_LIMIT || found.size === before) break;
+    }
+
+    const withoutSite = [...found.values()].filter(
+      ({ website }) =>
+        !website || isDomainOnDenylist(normalizeWebsiteUrl(website).normalizedDomain),
+    );
+    const verifications = await this.websiteVerifier.verifyMany(
+      withoutSite.map((c) => ({ url: c.website, sources: [SOURCE_LABEL] })),
+      5,
+    );
+    return {
+      items: withoutSite.map((c, idx) => this.toItem(c, verifications[idx], city, category)),
+      seen: found.size,
+      apiCallsMade,
+    };
+  }
+
+  private toItem(
+    entry: Candidate,
+    checked: VerifyWebsiteResponse | undefined,
+    fallbackCity: string,
+    category: string,
+  ): BusinessDiscoveryItem {
+    const name = (entry.result.name ?? '').trim();
+    const city = cityFromAddress(entry.result.address, fallbackCity);
+    const verification = checked ?? {
+      websiteStatus: 'INCONCLUSIVE' as const,
+      officialWebsite: null,
+      evidence: {
+        checkedUrl: entry.website,
+        normalisedDomain: null,
+        httpStatus: null,
+        reason: 'Verification skipped.',
+        denylistMatched: false,
+        checkedAt: new Date().toISOString(),
+        sourcesChecked: [SOURCE_LABEL],
+      },
+    };
+    const placeId = `osm:${entry.key}`;
+
+    return {
+      id: placeId,
+      placeId,
+      name,
+      category: category === 'All' ? humanize(entry.result.type) : category,
+      address: addressLine(entry.result, name, city),
+      city,
+      phone: entry.phone,
+      officialWebsite: verification.officialWebsite,
+      mapLink: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${city}`)}`,
+      rating: null,
+      reviewCount: null,
+      websiteStatus: verification.websiteStatus,
+      evidence: verification.evidence,
+      alreadyInLeads: false,
+    };
   }
 
   private isBusiness(result: NominatimResult): boolean {

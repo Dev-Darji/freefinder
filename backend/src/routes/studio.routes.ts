@@ -4,6 +4,7 @@ import {
   CreateTemplateRequestSchema,
   GenerateMessageRequestSchema,
   MarkDraftSentRequestSchema,
+  UpdateCommonMessageRequestSchema,
   UpdateMessageDraftRequestSchema,
 } from '@lead-finder/shared';
 import { createStudioController } from '../controllers/studio.controller.js';
@@ -17,6 +18,7 @@ export function createStudioRouter(studioService: StudioService): Router {
 
   router.use(requireAuth);
   router.get('/dataset', (req, res, next) => void controller.getDataset(req, res, next));
+  router.get('/quota', (req, res, next) => void controller.getQuota(req, res, next));
   router.post(
     '/generate',
     validateBody(GenerateMessageRequestSchema),
@@ -26,6 +28,11 @@ export function createStudioRouter(studioService: StudioService): Router {
     '/generate-batch',
     validateBody(BatchGenerateRequestSchema),
     (req, res, next) => void controller.generateBatch(req, res, next),
+  );
+  router.post(
+    '/common-message',
+    validateBody(UpdateCommonMessageRequestSchema),
+    (req, res, next) => void controller.updateCommonMessage(req, res, next),
   );
   router.patch(
     '/drafts/:id',

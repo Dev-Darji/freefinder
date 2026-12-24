@@ -939,7 +939,7 @@ export function FindBusinessesPage() {
         <div
           role="region"
           aria-label="Selected businesses"
-          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface/95 px-3 py-2.5 shadow-popover backdrop-blur-xl animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
+          className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-[calc(100%-1.5rem)] max-w-2xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface/95 px-3 py-2.5 shadow-popover backdrop-blur-xl animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
         >
           <span className="text-sm font-medium text-text tabular-nums">
             <strong className="text-primary">{selectedIds.size}</strong> business

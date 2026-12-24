@@ -45,10 +45,13 @@ import {
 } from '@/components/ui';
 import type { ActiveFilterChip, DataTableColumn } from '@/components/ui';
 import { AuthModal } from '@/features/auth/components/AuthModal';
+import { DateFilter } from '@/components/shared/DateFilter';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
-import { exportRowsToCsv, formatRelativeTime } from '@/lib/formatters';
+import { DATE_PRESETS, dateFilterRange, parseDateFilter } from '@/lib/dateFilter';
+import type { DateFilterValue } from '@/lib/dateFilter';
+import { exportRowsToCsv, formatDate, formatRelativeTime } from '@/lib/formatters';
 import { ELIGIBILITY_STATUS_MAP, WEBSITE_STATUS_MAP } from '@/lib/statusMap';
 import { useAppUi } from '@/hooks/useAppUi';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -77,10 +80,19 @@ interface LeadPageFilters {
   website: 'ALL' | WebsiteStatus;
   status: 'ALL' | LeadStatus;
   eligibility: 'ALL' | Eligibility;
+  date: DateFilterValue;
   page: number;
 }
 
-type FilterParamKey = 'q' | 'list' | 'category' | 'city' | 'website' | 'status' | 'eligibility';
+type FilterParamKey =
+  | 'q'
+  | 'list'
+  | 'category'
+  | 'city'
+  | 'website'
+  | 'status'
+  | 'eligibility'
+  | 'date';
 
 /** Filters live in the URL so they survive reloads, back/forward, and can be deep-linked. */
 function parseFilters(params: URLSearchParams): LeadPageFilters {
@@ -96,6 +108,7 @@ function parseFilters(params: URLSearchParams): LeadPageFilters {
     website: website.success ? website.data : 'ALL',
     status: status.success ? status.data : 'ALL',
     eligibility: eligibility.success ? eligibility.data : 'ALL',
+    date: parseDateFilter(params.get('date')),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }
@@ -155,6 +168,7 @@ export function MyLeadsPage() {
       leadStatus: filters.status,
       eligibility: filters.eligibility,
       listId: filters.listId,
+      ...dateFilterRange(filters.date),
     }),
     [filters],
   );
@@ -318,6 +332,7 @@ export function MyLeadsPage() {
             'Website Status',
             'Eligibility',
             'Lead Status',
+            'Found On',
             'Last Contacted',
           ],
           allLeads.map((l) => [
@@ -329,6 +344,7 @@ export function MyLeadsPage() {
             WEBSITE_STATUS_MAP[l.websiteStatus].label,
             ELIGIBILITY_STATUS_MAP[l.eligibility].label,
             l.leadStatus,
+            formatDate(l.createdAt),
             l.lastContactedAt ?? 'Never',
           ]),
         );
@@ -415,6 +431,16 @@ export function MyLeadsPage() {
       onRemove: () => updateParams({ eligibility: null }),
     });
   }
+  if (filters.date !== 'ALL') {
+    filterChips.push({
+      id: 'date',
+      label: 'Found',
+      value:
+        DATE_PRESETS.find((p) => p.value === filters.date)?.label ??
+        formatDate(`${filters.date}T00:00:00`),
+      onRemove: () => updateParams({ date: null }),
+    });
+  }
   const hasActiveFilters = filterChips.length > 0;
   // Count of dropdown filters (search and list have their own controls).
   const dropdownFilterCount = filterChips.filter((c) => c.id !== 'q' && c.id !== 'list').length;
@@ -445,6 +471,15 @@ export function MyLeadsPage() {
       accessor: (l) => l.city,
       sortable: true,
       cell: (l) => <span className="text-sm text-text">{l.city}</span>,
+    },
+    {
+      id: 'foundOn',
+      header: 'Found on',
+      accessor: (l) => l.createdAt,
+      sortable: true,
+      cell: (l) => (
+        <span className="whitespace-nowrap text-xs text-text-muted">{formatDate(l.createdAt)}</span>
+      ),
     },
     {
       id: 'phone',
@@ -642,6 +677,11 @@ export function MyLeadsPage() {
           ...LeadStatusValues.map((s) => ({ value: s, label: s })),
         ],
       )}
+      <DateFilter
+        label={mobileFiltersOpen ? 'Date found' : undefined}
+        value={filters.date}
+        onChange={(date) => updateParams({ date })}
+      />
     </>
   );
 
@@ -814,7 +854,7 @@ export function MyLeadsPage() {
                 </Button>
               </div>
 
-              <div className="hidden gap-3 sm:grid sm:grid-cols-3 xl:grid-cols-5">
+              <div className="hidden gap-3 sm:grid sm:grid-cols-3">
                 {!mobileFiltersOpen && filterControls}
               </div>
 
@@ -896,7 +936,7 @@ export function MyLeadsPage() {
         <div
           role="region"
           aria-label="Bulk actions"
-          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2.5 shadow-popover animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
+          className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-[calc(100%-1.5rem)] max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2.5 shadow-popover animate-slide-up sm:px-4 sm:py-3 md:bottom-4"
         >
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-text tabular-nums">

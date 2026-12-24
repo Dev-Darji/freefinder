@@ -194,6 +194,23 @@ describe('OpenStreetMapProvider', () => {
   });
 });
 
+describe('OpenStreetMapProvider.explorePhrase', () => {
+  it('searches one phrase in one city and leaves out businesses with their own website', async () => {
+    const fetchMock = nominatimMock().mockResolvedValueOnce(
+      jsonResponse([
+        business(1, { extratags: { phone: '98250 11111' } }),
+        business(2, { extratags: { website: 'https://own-site.in' } }),
+        business(3, { extratags: { website: 'https://www.facebook.com/shop' } }),
+      ]),
+    );
+    const output = await makeProvider(fetchMock).explorePhrase('dhaba', 'Pune', 'Restaurants');
+    expect(output).toMatchObject({ seen: 3, apiCallsMade: 1 });
+    expect(output.items.map((i) => i.name)).toEqual(['Business 1', 'Business 3']);
+    expect(output.items.every((i) => i.websiteStatus === 'NO_WEBSITE_DETECTED')).toBe(true);
+    expect(requestUrl(fetchMock, 0).searchParams.get('q')).toBe('dhaba in Pune');
+  });
+});
+
 describe('phrasesForCategory', () => {
   it('starts "All" with one phrase from every category', () => {
     const all = phrasesForCategory('All');

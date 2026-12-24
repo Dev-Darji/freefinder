@@ -49,6 +49,8 @@ import {
   useToast,
 } from '@/components/ui';
 import { AuthModal } from '@/features/auth/components/AuthModal';
+import { withDemoLink } from '@/features/demo/demoSites';
+import { useDemoLink } from '@/features/demo/useDemoLink';
 import { useLeadsQuery } from '@/features/leads/api/leadsApi';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
@@ -58,6 +60,7 @@ import { toWhatsAppNumber } from '@/lib/whatsapp';
 import { platform } from '@/platform';
 import { useAppUi } from '@/hooks/useAppUi';
 import { useStudioDataset, useStudioMutations } from './api/studioApi';
+import { StudioBoard } from './StudioBoard';
 
 type QueueFilter = 'ALL' | 'pending_generation' | 'awaiting_approval' | 'approved';
 
@@ -69,8 +72,12 @@ export function MessageStudioPage() {
   const { data, isLoading, isError, error: queryError, refetch } = useStudioDataset();
   const leadsQuery = useLeadsQuery({ page: 1, pageSize: 100 });
   const mutations = useStudioMutations();
+  const demoLink = useDemoLink();
 
-  const [mainTab, setMainTab] = useState('queue');
+  // The board is the everyday view; links to specific leads go straight to the editor.
+  const [mainTab, setMainTab] = useState(() =>
+    searchParams.has('leadId') || searchParams.has('leadIds') ? 'queue' : 'board',
+  );
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('ALL');
   const [activeDraftId, setActiveDraftId] = useState<string>('');
   // Phones show one screen at a time: the lead list, or the message editor.
@@ -194,11 +201,12 @@ export function MessageStudioPage() {
   const resolvedPreviewText = useMemo(() => {
     if (!activeDraft) return '';
     const features = activeDraft.suggestedFeatures.slice(0, 3).join(', ');
-    return currentEditorBody
+    const text = currentEditorBody
       .replace(/\{\{business_name\}\}/g, activeDraft.businessName)
       .replace(/\{\{city\}\}/g, activeDraft.city)
       .replace(/\{\{features\}\}/g, features);
-  }, [activeDraft, currentEditorBody]);
+    return withDemoLink(text, activeDraft, demoLink.baseUrl);
+  }, [activeDraft, currentEditorBody, demoLink.baseUrl]);
 
   const activeDraftPhone = toWhatsAppNumber(activeDraft?.phone);
   const activeLeadOptedOut = Boolean(
@@ -390,7 +398,7 @@ export function MessageStudioPage() {
               </p>
             </div>
           </div>
-          {activeDraft && (
+          {activeDraft && mainTab === 'queue' && (
             <Button
               variant="secondary"
               size="sm"
@@ -407,7 +415,8 @@ export function MessageStudioPage() {
           activeId={mainTab}
           onChange={setMainTab}
           items={[
-            { id: 'queue', label: 'Messages', count: drafts.length },
+            { id: 'board', label: 'Send' },
+            { id: 'queue', label: 'Edit messages', count: drafts.length },
             { id: 'templates', label: 'Templates', count: templates.length },
           ]}
         />
@@ -515,6 +524,16 @@ export function MessageStudioPage() {
             </div>
           )}
         </div>
+      ) : mainTab === 'board' && data && !loading && !empty ? (
+        <StudioBoard
+          data={data}
+          demoLink={demoLink}
+          onEdit={(draftId) => {
+            setMainTab('queue');
+            openDraft(draftId);
+          }}
+          onError={handleApiError}
+        />
       ) : loading ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Skeleton className="h-[460px] lg:col-span-3" />
@@ -691,9 +710,12 @@ export function MessageStudioPage() {
                 <div className="flex items-center gap-2 border-b border-border p-3 sm:p-4">
                   <button
                     type="button"
-                    onClick={() => setMobileView('list')}
+                    onClick={() => {
+                      setMobileView('list');
+                      setMainTab('board');
+                    }}
                     className="-ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors duration-fast hover:bg-surface-subtle hover:text-text lg:hidden"
-                    aria-label="Back to all leads"
+                    aria-label="Back to all messages"
                   >
                     <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -799,6 +821,28 @@ export function MessageStudioPage() {
                     maxLength={700}
                     placeholder="Tap New AI message or Use template to write one..."
                   />
+
+                  {!isLocked && currentEditorBody !== activeDraft.body && (
+                    <Button
+                      className="w-full"
+                      loading={mutations.updateDraft.isPending}
+                      disabled={!currentEditorBody.trim()}
+                      onClick={() => {
+                        const { id } = activeDraft;
+                        void mutations.updateDraft
+                          .mutateAsync({ draftId: id, payload: { body: currentEditorBody } })
+                          .then(() =>
+                            pushToast({
+                              variant: 'success',
+                              title: `Saved for ${activeDraft.businessName}`,
+                            }),
+                          )
+                          .catch((err: unknown) => handleApiError(err, 'Save failed'));
+                      }}
+                    >
+                      Save for this business
+                    </Button>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <Button

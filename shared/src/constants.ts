@@ -151,4 +151,43 @@ export const LEAD_SELECT_ALL_LIMIT = 1000;
 /** Max lead IDs accepted by one bulk request; clients chunk larger selections. */
 export const BULK_LEAD_ACTION_CHUNK = 200;
 
-export const TEMPLATE_VARIABLES =['{{business_name}}', '{{city}}', '{{features}}'] as const;
+/** Cities autopilot moves on to once the chosen location has nothing new. */
+export const AUTOPILOT_CITIES: readonly string[] = [
+  'Surat',
+  'Ahmedabad',
+  'Vadodara',
+  'Rajkot',
+  'Mumbai',
+  'Pune',
+  'Bengaluru',
+  'Hyderabad',
+  'Chennai',
+  'Delhi',
+  'Jaipur',
+  'Indore',
+  'Kochi',
+  'Kolkata',
+  'Nagpur',
+  'Nashik',
+  'Lucknow',
+  'Chandigarh',
+  'Coimbatore',
+  'Bhopal',
+  'Udaipur',
+  'Goa',
+  'Visakhapatnam',
+  'Mysuru',
+];
+
+/**
+ * True for Indian numbers (91 + 10 digits) that do not start like a mobile. These are
+ * usually landlines, which are rarely on WhatsApp.
+ */
+export function isLikelyIndianLandline(digits: string): boolean {
+  return /^91[1-5]\d{9}$/.test(digits);
+}
+
+/** Category of the one template that holds the message shared by every business. */
+export const COMMON_MESSAGE_CATEGORY = 'All businesses';
+
+export const TEMPLATE_VARIABLES = ['{{business_name}}', '{{city}}', '{{features}}'] as const;

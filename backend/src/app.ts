@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { apiRateLimiter } from './middleware/rateLimiter.js';
 import { createAnalyticsRouter, createDashboardRouter } from './routes/analytics.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createAutopilotRouter } from './routes/autopilot.routes.js';
 import { createCampaignsRouter } from './routes/campaigns.routes.js';
 import { createDiscoveryRouter } from './routes/discovery.routes.js';
 import { createHealthRouter } from './routes/health.routes.js';
@@ -16,6 +17,7 @@ import { createLeadsRouter } from './routes/leads.routes.js';
 import { createSettingsRouter } from './routes/settings.routes.js';
 import { createStudioRouter } from './routes/studio.routes.js';
 import { AnalyticsService } from './services/analytics/analytics.service.js';
+import { AutopilotService } from './services/autopilot/autopilot.service.js';
 import { DiscoveryService } from './services/business/discovery.service.js';
 import { CampaignService } from './services/campaigns/campaign.service.js';
 import { LeadService } from './services/leads/lead.service.js';
@@ -33,11 +35,14 @@ export interface AppDependencies {
   campaignService?: CampaignService;
   analyticsService?: AnalyticsService;
   settingsService?: SettingsService;
+  autopilotService?: AutopilotService;
   webhookPersistence?: WebhookPersistenceAdapter;
 }
 
 export function createApp(deps: AppDependencies = {}) {
   const app = express();
+  // Render puts one proxy hop in front, so its address must not stand in for every visitor.
+  if (env.NODE_ENV === 'production' || process.env.RENDER) app.set('trust proxy', 1);
 
   const discoveryService = deps.discoveryService ?? new DiscoveryService();
   const leadService = deps.leadService ?? new LeadService();
@@ -45,6 +50,8 @@ export function createApp(deps: AppDependencies = {}) {
   const campaignService = deps.campaignService ?? new CampaignService();
   const analyticsService = deps.analyticsService ?? new AnalyticsService();
   const settingsService = deps.settingsService ?? new SettingsService();
+  const autopilotService =
+    deps.autopilotService ?? new AutopilotService(discoveryService, studioService);
 
   app.use(helmet());
   app.use(
@@ -75,6 +82,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use('/api/discovery', createDiscoveryRouter(discoveryService));
   app.use('/api/leads', createLeadsRouter(leadService));
   app.use('/api/studio', createStudioRouter(studioService));
+  app.use('/api/autopilot', createAutopilotRouter(autopilotService));
   app.use('/api/campaigns', createCampaignsRouter(campaignService));
   app.use('/api/dashboard', createDashboardRouter(analyticsService));
   app.use('/api/analytics', createAnalyticsRouter(analyticsService));

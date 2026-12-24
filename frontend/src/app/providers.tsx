@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { ToastProvider } from '@/components/ui';
-import { AuthProvider } from '@/features/auth/AuthProvider';
 import { AppUiProvider } from '@/hooks/AppUiProvider';
 import { shouldRetryRequest } from '@/lib/apiClient';
 
@@ -26,9 +25,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AppUiProvider>
-        <ToastProvider>
-          <AuthProvider>{children}</AuthProvider>
-        </ToastProvider>
+        <ToastProvider>{children}</ToastProvider>
       </AppUiProvider>
     </QueryClientProvider>
   );

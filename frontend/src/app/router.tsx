@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Skeleton } from '@/components/ui';
+import { AuthProvider } from '@/features/auth/AuthProvider';
 import { AuthGate } from '@/features/auth/components/AuthGate';
 import { dismissSplash } from '@/lib/splash';
 import { platform } from '@/platform';
@@ -17,12 +18,13 @@ const {
   analytics: { Component: AnalyticsPage },
   settings: { Component: SettingsPage },
   componentsPreview: { Component: ComponentsPreviewPage },
+  demoSite: { Component: DemoSitePage },
 } = routeModules;
 
 /** Paths most likely visited next; their chunks are fetched once the browser is idle. */
 const IDLE_PREFETCH_PATHS = ['/discover', '/leads', '/studio', '/campaigns'];
 
-/** The component library sits outside the sign-in gate, so it drops the splash itself. */
+/** For pages outside the sign-in gate, which normally drops the splash. */
 function SplashDismisser() {
   useEffect(() => dismissSplash(), []);
   return null;
@@ -76,26 +78,38 @@ export function AppRouter() {
             </Suspense>
           }
         />
+        {/* Public: opened by businesses from the link in their message. */}
+        <Route
+          path="/demo/:type"
+          element={
+            <Suspense fallback={null}>
+              <SplashDismisser />
+              <DemoSitePage />
+            </Suspense>
+          }
+        />
         <Route
           path="*"
           element={
-            <AuthGate>
-              <LayoutShell>
-                <Suspense fallback={<RouteLoadingFallback />}>
-                  <Routes>
-                    <Route path="/" element={<DashboardPage />} />
-                    <Route path="/discover" element={<FindBusinessesPage />} />
-                    <Route path="/leads" element={<MyLeadsPage />} />
-                    <Route path="/studio" element={<MessageStudioPage />} />
-                    <Route path="/campaigns" element={<CampaignsPage />} />
-                    <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
-                    <Route path="/analytics" element={<AnalyticsPage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
-                </Suspense>
-              </LayoutShell>
-            </AuthGate>
+            <AuthProvider>
+              <AuthGate>
+                <LayoutShell>
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <Routes>
+                      <Route path="/" element={<DashboardPage />} />
+                      <Route path="/discover" element={<FindBusinessesPage />} />
+                      <Route path="/leads" element={<MyLeadsPage />} />
+                      <Route path="/studio" element={<MessageStudioPage />} />
+                      <Route path="/campaigns" element={<CampaignsPage />} />
+                      <Route path="/campaigns/:id" element={<CampaignDetailPage />} />
+                      <Route path="/analytics" element={<AnalyticsPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                  </Suspense>
+                </LayoutShell>
+              </AuthGate>
+            </AuthProvider>
           }
         />
       </Routes>

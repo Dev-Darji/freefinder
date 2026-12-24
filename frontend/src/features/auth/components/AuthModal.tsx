@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Lock } from 'lucide-react';
 import type { AuthUser } from '@lead-finder/shared';
 import { Button, Input, Modal, useToast } from '@/components/ui';
 import { NormalizedApiError } from '@/lib/apiClient';
@@ -29,7 +28,6 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       pushToast({
         variant: 'success',
         title: `Signed in as ${session.user.name}`,
-        description: 'Session saved securely via token + httpOnly cookie.',
       });
       onAuthenticated(session.user);
       void queryClient.invalidateQueries();
@@ -38,7 +36,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       if (err instanceof NormalizedApiError) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg('Unable to reach backend authentication service.');
+        setErrorMsg('Could not reach the server. Check your internet and try again.');
       }
     } finally {
       setSubmitting(false);
@@ -49,8 +47,8 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Sign in to Workspace API"
-      description="Authenticate with your backend workspace credentials (WORKSPACE_ADMIN_EMAIL / WORKSPACE_ADMIN_PASSWORD in .env)."
+      title="Sign in"
+      description="Your session ended. Sign in again to continue."
       size="sm"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -63,12 +61,12 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </div>
         )}
         <Input
-          label="Workspace email"
+          label="Email"
           type="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="owner@example.com"
+          placeholder="you@example.com"
           autoComplete="username"
         />
         <Input
@@ -77,19 +75,14 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter workspace password"
+          placeholder="Your password"
           autoComplete="current-password"
         />
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={submitting}
-            leftIcon={<Lock className="h-4 w-4" />}
-          >
+          <Button type="submit" variant="primary" loading={submitting}>
             Sign in
           </Button>
         </div>

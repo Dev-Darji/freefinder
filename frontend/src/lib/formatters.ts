@@ -54,6 +54,11 @@ export function formatNumber(value: number): string {
   return numberFormatter.format(value);
 }
 
+export function formatDate(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  return Number.isNaN(parsed.getTime()) ? isoDate : shortDateFormatter.format(parsed);
+}
+
 export function formatDateTime(isoDate: string): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return isoDate;

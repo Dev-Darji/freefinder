@@ -14,6 +14,7 @@ import {
   MessageSquareQuote,
   Moon,
   Palette,
+  Rocket,
   Search,
   Settings,
   Sun,
@@ -24,12 +25,15 @@ import {
 import { BrandLogo, BrandMark } from '@/components/shared/BrandMark';
 import { Tooltip, useToast } from '@/components/ui';
 import { useAuth } from '@/features/auth/authContext';
+import { AutopilotModal } from '@/features/autopilot/AutopilotModal';
+import { useAutopilotRun } from '@/features/autopilot/autopilotApi';
 import { useDashboardSummary } from '@/features/dashboard/api/dashboardApi';
 import { useAppSettings } from '@/features/settings/api/settingsApi';
 import { useAppUi } from '@/hooks/useAppUi';
 import { useOverlay } from '@/hooks/useOverlay';
 import { cn } from '@/lib/cn';
 import { platform } from '@/platform';
+import { ApiUsageMeter } from './ApiUsageMeter';
 import { preloadRoute } from './routeModules';
 
 interface NavItem {
@@ -92,8 +96,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
 
   const { theme, toggleTheme, awaitingApprovalBadgeCount, isOnline } = useAppUi();
   // Studio pushes a live count while open; otherwise fall back to the cached dashboard summary.
-  const approvalBadge =
-    awaitingApprovalBadgeCount ?? summaryQuery.data?.awaitingApprovalCount ?? 0;
+  const approvalBadge = awaitingApprovalBadgeCount ?? summaryQuery.data?.awaitingApprovalCount ?? 0;
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     const width = platform.dom.getViewportWidth();
@@ -104,6 +107,9 @@ export function LayoutShell({ children }: { children: ReactNode }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [autopilotOpen, setAutopilotOpen] = useState(false);
+  // Lives in the shell so a run survives closing the dialog and changing pages.
+  const autopilotRun = useAutopilotRun();
   const [searchQuery, setSearchQuery] = useState('');
 
   useOverlay({ open: mobileOpen, onClose: () => setMobileOpen(false), containerRef: mobileNavRef });
@@ -385,7 +391,11 @@ export function LayoutShell({ children }: { children: ReactNode }) {
             className="flex min-w-0 items-center rounded-xl transition-opacity hover:opacity-90"
             aria-label="FreeFinder home"
           >
-            <BrandLogo compact={collapsed} tagline="Prospecting workspace" markClassName="h-9 w-9" />
+            <BrandLogo
+              compact={collapsed}
+              tagline="Prospecting workspace"
+              markClassName="h-9 w-9"
+            />
           </Link>
         </div>
 
@@ -393,6 +403,8 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           {renderNavGroup(pipelineNavItems, collapsed, 'Pipeline')}
           {renderNavGroup(systemNavItems, collapsed, 'Workspace')}
         </nav>
+
+        <ApiUsageMeter collapsed={collapsed} />
 
         <div className="space-y-1 border-t border-border p-3">
           <Link
@@ -487,10 +499,14 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <nav aria-label="Mobile navigation" className="flex-1 space-y-3 overflow-y-auto px-2.5 py-3">
+            <nav
+              aria-label="Mobile navigation"
+              className="flex-1 space-y-3 overflow-y-auto px-2.5 py-3"
+            >
               {renderNavGroup(pipelineNavItems, false, 'Pipeline')}
               {renderNavGroup(systemNavItems, false, 'Workspace')}
             </nav>
+            <ApiUsageMeter collapsed={false} />
             <div className="space-y-1 border-t border-border p-3">
               <NavLink
                 to="/components-preview"
@@ -535,11 +551,15 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation menu"
                 aria-expanded={mobileOpen}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border text-text hover:bg-surface-subtle md:hidden"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-text hover:bg-surface-subtle md:hidden"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <Link to="/" className="hidden shrink-0 sm:inline-flex md:hidden" aria-label="FreeFinder home">
+              <Link
+                to="/"
+                className="hidden shrink-0 sm:inline-flex md:hidden"
+                aria-label="FreeFinder home"
+              >
                 <BrandMark className="h-8 w-8" />
               </Link>
               <span className="truncate font-display text-base font-bold tracking-tight text-text">
@@ -577,6 +597,37 @@ export function LayoutShell({ children }: { children: ReactNode }) {
             </form>
 
             <div className="flex items-center gap-2">
+              <Tooltip
+                content={
+                  autopilotRun.isPending
+                    ? 'Finding businesses...'
+                    : 'Find businesses and prepare messages'
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => setAutopilotOpen(true)}
+                  aria-label={
+                    autopilotRun.isPending
+                      ? 'Auto is running'
+                      : 'Auto: find businesses and prepare messages'
+                  }
+                  aria-haspopup="dialog"
+                  className="group inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 text-sm font-semibold text-primary-foreground shadow-glow transition-all duration-fast hover:-translate-y-px hover:shadow-glow-lg"
+                >
+                  <Rocket
+                    className={cn(
+                      'hidden h-[18px] w-[18px] transition-transform duration-fast sm:block group-hover:-translate-y-0.5 group-hover:translate-x-0.5',
+                      autopilotRun.isPending && 'animate-pulse',
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className={cn(autopilotRun.isPending && 'animate-pulse sm:animate-none')}>
+                    {autopilotRun.isPending ? 'Running' : 'Auto'}
+                  </span>
+                </button>
+              </Tooltip>
+
               <button
                 type="button"
                 onClick={() => setMobileSearchOpen((p) => !p)}
@@ -587,7 +638,9 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 <Search className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <Tooltip content={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}>
+              <Tooltip
+                content={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+              >
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -783,7 +836,9 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 to={tab.to}
                 end={tab.to === '/'}
                 {...prefetchHandlers(tab.to)}
-                aria-label={hasBadge ? `${tab.label}, ${tab.badgeCount} awaiting approval` : undefined}
+                aria-label={
+                  hasBadge ? `${tab.label}, ${tab.badgeCount} awaiting approval` : undefined
+                }
                 className={({ isActive }) =>
                   cn(
                     'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium transition-colors duration-fast',
@@ -819,6 +874,12 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           </button>
         </nav>
       </div>
+
+      <AutopilotModal
+        open={autopilotOpen}
+        onClose={() => setAutopilotOpen(false)}
+        run={autopilotRun}
+      />
     </div>
   );
 }

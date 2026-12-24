@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
+  AiQuotaSchema,
   BatchGenerateItemResultSchema,
   MarkDraftSentResponseSchema,
   MessageDraftSchema,
   MessageTemplateSchema,
   StudioDatasetResponseSchema,
+  UpdateCommonMessageResponseSchema,
 } from '@lead-finder/shared';
 import type {
+  AiQuota,
   BatchGenerateItemResult,
   BatchGenerateRequest,
   CreateTemplateRequest,
@@ -16,6 +19,8 @@ import type {
   MessageDraft,
   MessageTemplate,
   StudioDatasetResponse,
+  UpdateCommonMessageRequest,
+  UpdateCommonMessageResponse,
   UpdateMessageDraftRequest,
 } from '@lead-finder/shared';
 import { apiRequest } from '@/lib/apiClient';
@@ -31,10 +36,18 @@ export function useStudioDataset() {
   });
 }
 
+export function useAiQuota() {
+  return useQuery({
+    queryKey: ['ai-quota'],
+    queryFn: (): Promise<AiQuota> => apiRequest('/api/studio/quota', AiQuotaSchema),
+  });
+}
+
 export function useStudioMutations() {
   const qc = useQueryClient();
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['studio-dataset'] });
+    void qc.invalidateQueries({ queryKey: ['ai-quota'] });
     // Drafting / approving changes lead statuses and the shell's approval badge.
     void qc.invalidateQueries({ queryKey: ['leads'] });
     void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
@@ -101,6 +114,15 @@ export function useStudioMutations() {
     onSuccess: invalidate,
   });
 
+  const updateCommon = useMutation({
+    mutationFn: (payload: UpdateCommonMessageRequest): Promise<UpdateCommonMessageResponse> =>
+      apiRequest('/api/studio/common-message', UpdateCommonMessageResponseSchema, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: invalidate,
+  });
+
   const createTemplate = useMutation({
     mutationFn: (payload: CreateTemplateRequest): Promise<MessageTemplate> =>
       apiRequest('/api/studio/templates', MessageTemplateSchema, {
@@ -127,6 +149,7 @@ export function useStudioMutations() {
     approveDraft,
     unapproveDraft,
     markSent,
+    updateCommon,
     createTemplate,
     deleteTemplate,
   };

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
@@ -50,7 +51,40 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
-export type AppEnv = z.infer<typeof EnvSchema>;
+export type AppEnv = z.infer<typeof EnvSchema> & {
+  /** False on a live server whose password is still a published example: nobody may sign in. */
+  LOGIN_ENABLED: boolean;
+};
+
+/** Defaults and examples from this repository. Anyone can read them, so they protect nothing. */
+const PUBLISHED_VALUES: ReadonlySet<string> = new Set([
+  'dev-only-jwt-secret-change-in-prod',
+  'dev-only-refresh-secret-change-in-prod',
+  'change-me-local-pass',
+  'your-strong-password',
+]);
+
+function isPublished(value: string): boolean {
+  return PUBLISHED_VALUES.has(value) || value.startsWith('replace-with-');
+}
+
+/** On a live server, never sign sessions or accept logins with a published value. */
+function secureForDeployment(parsed: z.infer<typeof EnvSchema>, deployed: boolean): AppEnv {
+  if (!deployed) return { ...parsed, LOGIN_ENABLED: true };
+  // A random secret is safe; its only cost is that a restart signs everyone out.
+  const accessSecret = isPublished(parsed.JWT_SECRET)
+    ? crypto.randomBytes(48).toString('hex')
+    : parsed.JWT_SECRET;
+  const refreshSecret = isPublished(parsed.JWT_REFRESH_SECRET)
+    ? crypto.createHmac('sha256', accessSecret).update('refresh-token').digest('hex')
+    : parsed.JWT_REFRESH_SECRET;
+  return {
+    ...parsed,
+    JWT_SECRET: accessSecret,
+    JWT_REFRESH_SECRET: refreshSecret,
+    LOGIN_ENABLED: !isPublished(parsed.WORKSPACE_ADMIN_PASSWORD),
+  };
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const parsed = EnvSchema.safeParse(source);
@@ -60,7 +94,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       .join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);
   }
-  return parsed.data;
+  // Render sets RENDER itself, which covers a missing NODE_ENV there.
+  const deployed = parsed.data.NODE_ENV === 'production' || Boolean(source.RENDER);
+  return secureForDeployment(parsed.data, deployed);
 }
 
 export const env: AppEnv = loadEnv();

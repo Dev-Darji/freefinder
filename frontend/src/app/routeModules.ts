@@ -37,6 +37,7 @@ export const routeModules = {
   ),
   analytics: lazyRoute(() => import('@/features/analytics/AnalyticsPage'), 'AnalyticsPage'),
   settings: lazyRoute(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
+  demoSite: lazyRoute(() => import('@/features/demo/DemoSitePage'), 'DemoSitePage'),
   componentsPreview: lazyRoute(
     () => import('@/features/components-preview/ComponentsPreviewPage'),
     'ComponentsPreviewPage',

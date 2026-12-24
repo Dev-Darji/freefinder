@@ -24,6 +24,14 @@ function resolveRouterMode(): 'browser' | 'hash' {
   return 'browser';
 }
 
+function resolvePublicSiteUrl(): string | null {
+  if (typeof window === 'undefined' || resolveRouterMode() === 'hash') return null;
+  const { protocol, hostname, origin } = window.location;
+  // Phones on other networks cannot open localhost or a plain IP address.
+  const isLocal = hostname === 'localhost' || /^[\d.]+$/.test(hostname);
+  return protocol === 'https:' && !isLocal ? origin : null;
+}
+
 let scrollLockCount = 0;
 
 export const webPlatform: PlatformAdapter = {
@@ -239,6 +247,7 @@ export const webPlatform: PlatformAdapter = {
   config: {
     getApiBaseUrl: resolveApiBaseUrl,
     getRouterMode: resolveRouterMode,
+    getPublicSiteUrl: resolvePublicSiteUrl,
     isNativeWebView(): boolean {
       return (
         typeof window !== 'undefined' &&

@@ -253,6 +253,12 @@ export const MessageDraftSchema = z.object({
   generatedAt: z.string(),
   approvedAt: z.string().nullable(),
   errorReason: z.string().nullable(),
+  /** Set in the studio dataset only. */
+  leadStatus: LeadStatusEnum.optional(),
+  lastContactedAt: z.string().nullable().optional(),
+  leadCreatedAt: z.string().optional(),
+  /** True while the draft still follows the common message. */
+  usesCommonMessage: z.boolean().optional(),
 });
 export type MessageDraft = z.infer<typeof MessageDraftSchema>;
 
@@ -517,6 +523,9 @@ export const LeadQuerySchema = z.object({
   leadStatus: z.union([LeadStatusEnum, z.literal('ALL')]).optional(),
   eligibility: z.union([EligibilityEnum, z.literal('ALL')]).optional(),
   listId: z.string().optional(),
+  /** Found on or after / before this moment. */
+  createdFrom: z.iso.datetime().optional(),
+  createdTo: z.iso.datetime().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -629,8 +638,85 @@ export const CreateTemplateRequestSchema = z.object({
 });
 export type CreateTemplateRequest = z.infer<typeof CreateTemplateRequestSchema>;
 
+/** One message shared by every business; {{business_name}} is filled in per lead. */
+export const CommonMessageSchema = z.object({
+  body: z.string(),
+  language: MessageLanguageEnum,
+  tone: MessageToneEnum,
+});
+export type CommonMessage = z.infer<typeof CommonMessageSchema>;
+
+/** With a body the text is saved as is; without one a new message is written. */
+export const UpdateCommonMessageRequestSchema = z.object({
+  body: z.string().trim().min(5).max(1000).optional(),
+  language: MessageLanguageEnum,
+  tone: MessageToneEnum,
+});
+export type UpdateCommonMessageRequest = z.infer<typeof UpdateCommonMessageRequestSchema>;
+
+export const UpdateCommonMessageResponseSchema = z.object({
+  commonMessage: CommonMessageSchema,
+  updatedDrafts: z.number().int().nonnegative(),
+  /** Why AI could not write it, when a built-in message was used instead. */
+  errorReason: z.string().nullable(),
+});
+export type UpdateCommonMessageResponse = z.infer<typeof UpdateCommonMessageResponseSchema>;
+
+// Autopilot: find businesses, save them as leads and prepare their messages in one go.
+export const AutopilotRequestSchema = z.object({
+  city: DiscoveryFiltersSchema.shape.city,
+  category: DiscoveryFiltersSchema.shape.category.default('All'),
+  /** How many new businesses to prepare messages for. */
+  target: z.number().int().min(1).max(50).default(25),
+  language: MessageLanguageEnum.default('English'),
+  tone: MessageToneEnum.default('Friendly'),
+  /** Continue with other big cities once this location has nothing new. */
+  otherCities: z.boolean().default(true),
+});
+export type AutopilotRequest = z.infer<typeof AutopilotRequestSchema>;
+
+export const SaveAutopilotPlanRequestSchema = AutopilotRequestSchema.extend({
+  enabled: z.boolean(),
+  /** Hour of the day in India (0-23) at which the daily run starts. */
+  hour: z.number().int().min(0).max(23),
+});
+export type SaveAutopilotPlanRequest = z.infer<typeof SaveAutopilotPlanRequestSchema>;
+
+export const AutopilotPlanSchema = SaveAutopilotPlanRequestSchema.extend({
+  lastRunAt: z.string().nullable(),
+  lastMessagesReady: z.number().int().nonnegative().nullable(),
+  lastError: z.string().nullable(),
+});
+export type AutopilotPlan = z.infer<typeof AutopilotPlanSchema>;
+
+export const AutopilotPlanResponseSchema = z.object({ plan: AutopilotPlanSchema.nullable() });
+export type AutopilotPlanResponse = z.infer<typeof AutopilotPlanResponseSchema>;
+
+export const AutopilotResponseSchema = z.object({
+  found: z.number().int().nonnegative(),
+  withoutWebsite: z.number().int().nonnegative(),
+  alreadyInLeads: z.number().int().nonnegative(),
+  noPhone: z.number().int().nonnegative(),
+  leadsSaved: z.number().int().nonnegative(),
+  messagesReady: z.number().int().nonnegative(),
+  /** Locations searched in this run. */
+  locations: z.array(z.string()),
+  /** True when every location was already searched to the end. */
+  exhausted: z.boolean(),
+});
+export type AutopilotResponse = z.infer<typeof AutopilotResponseSchema>;
+
+/** AI requests made today against the app's own daily limit (GEMINI_DAILY_QUOTA_LIMIT). */
+export const AiQuotaSchema = z.object({
+  usedToday: z.number().int().nonnegative(),
+  dailyLimit: z.number().int().positive(),
+  configured: z.boolean(),
+});
+export type AiQuota = z.infer<typeof AiQuotaSchema>;
+
 export const StudioDatasetResponseSchema = z.object({
   drafts: z.array(MessageDraftSchema),
+  commonMessage: CommonMessageSchema.nullable(),
   templates: z.array(MessageTemplateSchema),
   aiConfigured: z.boolean(),
   aiQuotaExhausted: z.boolean(),
