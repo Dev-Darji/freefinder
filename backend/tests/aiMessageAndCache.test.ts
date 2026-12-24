@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../src/middleware/errorHandler.js';
-import { GeminiMessageProvider, buildProposalPrompt } from '../src/services/ai/geminiProvider.js';
+import {
+  GeminiMessageProvider,
+  buildProposalPrompt,
+  describeGeminiError,
+  thinkingConfigFor,
+} from '../src/services/ai/geminiProvider.js';
 import {
   buildMessageCacheKey,
   getMappedFeaturesForCategory,
@@ -208,5 +213,74 @@ describe('Category feature mapping, cache key, and Gemini AI provider', () => {
         tone: 'Friendly',
       }),
     ).rejects.toThrow(/MAX_TOKENS/);
+  });
+
+  it("puts Google's reason in the error, without the API key", async () => {
+    const googleError = JSON.stringify({
+      error: {
+        code: 400,
+        message: 'API key not valid. Please pass a valid API key. key=secret-key-123',
+        status: 'INVALID_ARGUMENT',
+      },
+    });
+    expect(describeGeminiError(googleError, 'secret-key-123')).toBe(
+      'INVALID_ARGUMENT: API key not valid. Please pass a valid API key. key=••••',
+    );
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(googleError, { status: 400 }));
+    const provider = new GeminiMessageProvider('secret-key-123', 'gemini-2.5-flash', fetchMock);
+    const failure = provider.generateMessage({
+      businessName: 'Royal Spice',
+      category: 'Restaurants',
+      features: ['Digital menu'],
+      language: 'English',
+      tone: 'Friendly',
+    });
+    await expect(failure).rejects.toThrow(/HTTP 400: INVALID_ARGUMENT: API key not valid/);
+    await expect(failure).rejects.not.toThrow(/secret-key-123/);
+  });
+
+  it('turns thinking off only for Gemini 2.5 Flash models', () => {
+    expect(thinkingConfigFor('gemini-2.5-flash')).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfigFor('gemini-2.5-flash-lite')).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfigFor('gemini-2.5-pro')).toBeUndefined();
+    expect(thinkingConfigFor('gemini-2.0-flash')).toBeUndefined();
+  });
+
+  it('keeps the message when Gemini returns too many or blank feature names', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      businessName: '',
+                      suggestedFeatures: ['A', ' ', 'B', 'C', 'D', 'E', 'F'],
+                      message: 'Hi *Royal Spice*! Free sample website? Reply STOP to opt out.',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const provider = new GeminiMessageProvider('key', 'gemini-2.5-flash', fetchMock);
+    const result = await provider.generateMessage({
+      businessName: 'Royal Spice',
+      category: 'Restaurants',
+      features: ['Digital menu'],
+      language: 'English',
+      tone: 'Friendly',
+    });
+    expect(result.businessName).toBe('Royal Spice');
+    expect(result.suggestedFeatures).toEqual(['A', 'B', 'C', 'D', 'E']);
   });
 });

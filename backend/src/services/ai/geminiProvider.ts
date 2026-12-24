@@ -103,6 +103,31 @@ export function buildProposalPrompt(input: AiGenerationInput, angle: string): st
   return lines.join('\n');
 }
 
+/** Google's own error text (e.g. "API key not valid"), short and without the key. */
+export function describeGeminiError(errorText: string, apiKey: string): string {
+  let reason = errorText;
+  try {
+    const parsed = JSON.parse(errorText) as { error?: { message?: unknown; status?: unknown } };
+    const message = typeof parsed.error?.message === 'string' ? parsed.error.message : '';
+    const status = typeof parsed.error?.status === 'string' ? parsed.error.status : '';
+    if (message || status) reason = [status, message].filter(Boolean).join(': ');
+  } catch {
+    // Not JSON: keep the raw text.
+  }
+  if (apiKey) reason = reason.split(apiKey).join('••••');
+  reason = reason.replace(/\s+/g, ' ').trim();
+  return reason.length > 220 ? `${reason.slice(0, 217)}...` : reason;
+}
+
+/**
+ * Gemini 2.5 Flash models think before answering by default. A short sales message does
+ * not need it, and thinking can use up the output budget, so it is turned off for them.
+ * Other models keep their defaults (2.5 Pro, for one, rejects a zero budget).
+ */
+export function thinkingConfigFor(model: string): { thinkingBudget: number } | undefined {
+  return /^gemini-2\.5-flash/i.test(model.trim()) ? { thinkingBudget: 0 } : undefined;
+}
+
 export function pickAngle(random: () => number = Math.random): string {
   const index = Math.floor(random() * MESSAGE_ANGLES.length) % MESSAGE_ANGLES.length;
   return MESSAGE_ANGLES[index] ?? MESSAGE_ANGLES[0];
@@ -150,24 +175,28 @@ export class GeminiMessageProvider implements AiMessageProvider {
           // Gemini 2.5+ counts its internal "thinking" against this limit; a small cap
           // leaves no room for the answer and the reply comes back empty.
           maxOutputTokens: 2048,
+          ...(thinkingConfigFor(this.model)
+            ? { thinkingConfig: thinkingConfigFor(this.model) }
+            : {}),
         },
       }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
+      const reason = describeGeminiError(errorText, this.apiKey);
       if (response.status === 429) {
         throw new AppError(
           429,
           'GEMINI_QUOTA_EXCEEDED',
-          'Gemini AI quota exhausted. Falling back to saved templates.',
+          `Gemini quota or rate limit reached (HTTP 429)${reason ? `: ${reason}` : ''}`,
           errorText,
         );
       }
       throw new AppError(
         502,
         'GEMINI_UPSTREAM_ERROR',
-        `Gemini API returned HTTP ${response.status}.`,
+        `Gemini API returned HTTP ${response.status}${reason ? `: ${reason}` : '.'}`,
         errorText,
       );
     }
@@ -203,12 +232,28 @@ export class GeminiMessageProvider implements AiMessageProvider {
       );
     }
 
+    // Forgive small slips (too many or blank feature names) instead of discarding the message.
+    if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+      const draft = parsedJson as Record<string, unknown>;
+      if (Array.isArray(draft.suggestedFeatures)) {
+        const cleaned = draft.suggestedFeatures
+          .filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+          .map((f) => f.trim())
+          .slice(0, 5);
+        draft.suggestedFeatures = cleaned.length > 0 ? cleaned : input.features.slice(0, 3);
+      }
+      if (typeof draft.businessName !== 'string' || !draft.businessName.trim()) {
+        draft.businessName = input.businessName;
+      }
+    }
+
     const validated = GeminiProposalOutputSchema.safeParse(parsedJson);
     if (!validated.success) {
+      const issue = validated.error.issues[0];
       throw new AppError(
         502,
         'GEMINI_SCHEMA_MISMATCH',
-        'Gemini JSON did not match proposal schema.',
+        `Gemini JSON did not match proposal schema${issue ? ` (${issue.path.join('.') || 'root'}: ${issue.message})` : ''}.`,
         validated.error.message,
       );
     }
