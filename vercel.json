@@ -4,11 +4,24 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
+      "source": "/demo/:type(restaurant|cafe|hotel|gym|salon|property|classes|shop|interiors|health|business)",
+      "destination": "/demo/:type.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/samples/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [

@@ -25,6 +25,11 @@ function resolveRouterMode(): 'browser' | 'hash' {
 }
 
 function resolvePublicSiteUrl(): string | null {
+  // Lets sample links use a different domain from the app itself.
+  const configured: unknown = import.meta.env.VITE_SAMPLE_SITE_URL;
+  if (typeof configured === 'string' && configured.startsWith('https://')) {
+    return configured.trim().replace(/\/+$/, '');
+  }
   if (typeof window === 'undefined' || resolveRouterMode() === 'hash') return null;
   const { protocol, hostname, origin } = window.location;
   // Phones on other networks cannot open localhost or a plain IP address.

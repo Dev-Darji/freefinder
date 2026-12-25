@@ -7,10 +7,13 @@ export interface DemoSite {
   action: string;
   offerTitle: string;
   offers: ReadonlyArray<{ title: string; text: string }>;
-  gallery: readonly string[];
+  /** Captions of the two wide photos. */
+  gallery: readonly [string, string];
   /** Dark and accent colours of the page. */
   dark: string;
   accent: string;
+  /** Classic serif headings, for businesses that sell a mood. */
+  serif?: boolean;
 }
 
 /** Ready-made sample sites. Generic on purpose: no invented prices, ratings or claims. */
@@ -26,9 +29,10 @@ export const DEMO_SITES = {
       { title: 'Main course', text: 'Your most loved dishes, with photos.' },
       { title: 'Desserts', text: 'Something sweet to finish.' },
     ],
-    gallery: ['Your best dish', 'Your dining area', 'Your kitchen'],
+    gallery: ['Your dining area', 'Your guests'],
     dark: '#3b1210',
     accent: '#e4572e',
+    serif: true,
   },
   cafe: {
     label: 'Cafe',
@@ -41,9 +45,10 @@ export const DEMO_SITES = {
       { title: 'Cold drinks', text: 'Shakes, coolers and iced coffee.' },
       { title: 'Snacks', text: 'Light bites to go with your cup.' },
     ],
-    gallery: ['Your signature drink', 'Your seating', 'Your counter'],
+    gallery: ['Your counter', 'Your cosy corner'],
     dark: '#2e1f17',
     accent: '#c07a3e',
+    serif: true,
   },
   hotel: {
     label: 'Hotel',
@@ -56,9 +61,10 @@ export const DEMO_SITES = {
       { title: 'Facilities', text: 'What guests can use during the stay.' },
       { title: 'Direct booking', text: 'Guests message you, with no middleman.' },
     ],
-    gallery: ['Your rooms', 'Your reception', 'Your view'],
+    gallery: ['Your best room', 'Your view'],
     dark: '#10273b',
     accent: '#c79a3b',
+    serif: true,
   },
   gym: {
     label: 'Gym',
@@ -71,7 +77,7 @@ export const DEMO_SITES = {
       { title: 'Classes', text: 'Group sessions and their timings.' },
       { title: 'Trainers', text: 'Meet the people who guide you.' },
     ],
-    gallery: ['Your equipment', 'Your classes', 'Your trainers'],
+    gallery: ['Your training floor', 'Your equipment'],
     dark: '#14181f',
     accent: '#7fb800',
   },
@@ -86,9 +92,10 @@ export const DEMO_SITES = {
       { title: 'Skin and beauty', text: 'Facials, make-up and care.' },
       { title: 'Special occasions', text: 'Packages for your big day.' },
     ],
-    gallery: ['Your work', 'Your salon', 'Before and after'],
+    gallery: ['Your work stations', 'Your salon'],
     dark: '#3a1730',
     accent: '#d4578f',
+    serif: true,
   },
   property: {
     label: 'Real estate',
@@ -101,7 +108,7 @@ export const DEMO_SITES = {
       { title: 'Rent', text: 'Places that are available now.' },
       { title: 'Site visits', text: 'Pick a time that suits you.' },
     ],
-    gallery: ['Featured property', 'New project', 'Your office'],
+    gallery: ['A home you are selling', 'A new project'],
     dark: '#12302b',
     accent: '#2a9d74',
   },
@@ -116,7 +123,7 @@ export const DEMO_SITES = {
       { title: 'Batches', text: 'Timings that students can check any time.' },
       { title: 'Admission', text: 'A short form for new students.' },
     ],
-    gallery: ['Your classroom', 'Your teachers', 'Your students'],
+    gallery: ['Your library', 'Your study material'],
     dark: '#1b2350',
     accent: '#f2a03d',
   },
@@ -131,7 +138,7 @@ export const DEMO_SITES = {
       { title: 'Popular picks', text: 'What customers ask for the most.' },
       { title: 'Festive offers', text: 'Your deals, updated when you like.' },
     ],
-    gallery: ['Your products', 'Your store', 'Your collection'],
+    gallery: ['Your store', 'Your shop front'],
     dark: '#2b1b4d',
     accent: '#8b5cf6',
   },
@@ -146,9 +153,10 @@ export const DEMO_SITES = {
       { title: 'Offices and shops', text: 'Work spaces that work well.' },
       { title: 'Furniture', text: 'Pieces made for your space.' },
     ],
-    gallery: ['Your best project', 'Your designs', 'Your materials'],
+    gallery: ['Your best project', 'Your designs'],
     dark: '#2c2a26',
     accent: '#b08968',
+    serif: true,
   },
   health: {
     label: 'Clinic',
@@ -161,7 +169,7 @@ export const DEMO_SITES = {
       { title: 'Timings', text: 'When you are open, always up to date.' },
       { title: 'Appointments', text: 'Requests come straight to you.' },
     ],
-    gallery: ['Your clinic', 'Your team', 'Your facilities'],
+    gallery: ['Your facilities', 'Your care'],
     dark: '#0f2f3d',
     accent: '#1fa2b8',
   },
@@ -176,7 +184,7 @@ export const DEMO_SITES = {
       { title: 'Our work', text: 'Photos of the work you are proud of.' },
       { title: 'Quick enquiry', text: 'Customers write to you directly.' },
     ],
-    gallery: ['Your work', 'Your team', 'Your place'],
+    gallery: ['Your team at work', 'Your place'],
     dark: '#172033',
     accent: '#3b82f6',
   },
