@@ -3,7 +3,9 @@ import type { ParamsDictionary } from 'express-serve-static-core';
 import { z } from 'zod';
 import {
   DiscoverySearchRequestSchema,
+  RejectBusinessesRequestSchema,
   SaveDiscoveredLeadsRequestSchema,
+  UndoRejectRequestSchema,
   VerifyWebsiteRequestSchema,
 } from '@lead-finder/shared';
 import { AppError } from '../middleware/errorHandler.js';
@@ -72,6 +74,36 @@ export function createDiscoveryController(discoveryService: DiscoveryService) {
         }
         const result = await discoveryService.saveDiscoveredLeads(req.auth, parsed.data);
         sendSuccess(res, result, 201);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    reject: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) {
+          throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        }
+        const parsed = RejectBusinessesRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Invalid businesses payload.');
+        }
+        sendSuccess(res, await discoveryService.rejectBusinesses(req.auth, parsed.data), 200);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    undoReject: async (req: TypedRequest, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) {
+          throw new AppError(401, 'UNAUTHORIZED', 'Authentication required.');
+        }
+        const parsed = UndoRejectRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Invalid businesses payload.');
+        }
+        sendSuccess(res, await discoveryService.undoReject(req.auth, parsed.data), 200);
       } catch (err) {
         next(err);
       }

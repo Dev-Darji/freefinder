@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ExternalLink, FileSearch, MapPin, Phone, PhoneOff, Star } from 'lucide-react';
+import { ExternalLink, FileSearch, MapPin, Phone, PhoneOff, Star, Trash2 } from 'lucide-react';
 import { BUSINESS_CATEGORIES } from '@lead-finder/shared';
 import type { BusinessDiscoveryItem, WebsiteStatus } from '@lead-finder/shared';
 import { Badge, Checkbox } from '@/components/ui';
@@ -65,6 +65,7 @@ interface DiscoveryResultCardProps {
   onToggle: (checked: boolean) => void;
   onShowEvidence: () => void;
   onOpenMap: () => void;
+  onReject: () => void;
   style?: CSSProperties;
 }
 
@@ -74,6 +75,7 @@ export function DiscoveryResultCard({
   onToggle,
   onShowEvidence,
   onOpenMap,
+  onReject,
   style,
 }: DiscoveryResultCardProps) {
   const indicator = WEBSITE_INDICATORS[item.websiteStatus];
@@ -170,13 +172,26 @@ export function DiscoveryResultCard({
           <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
           Check evidence
         </button>
-        <button
-          type="button"
-          onClick={onOpenMap}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-1 text-xs font-medium text-text-muted transition-colors duration-fast hover:text-text"
-        >
-          Map <ExternalLink className="h-3 w-3" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenMap}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-1 text-xs font-medium text-text-muted transition-colors duration-fast hover:text-text"
+          >
+            Map <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </button>
+          {!item.alreadyInLeads && (
+            <button
+              type="button"
+              onClick={onReject}
+              title="Remove this business"
+              aria-label={`Remove ${item.name}`}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors duration-fast hover:bg-danger/10 hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

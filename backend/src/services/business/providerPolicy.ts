@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import type { LeadDocumentAttrs } from '../../models/Lead.model.js';
 import type { SearchDocumentAttrs } from '../../models/Search.model.js';
-import { normalizeBusinessName, normalizePhoneNumber } from '../../utils/normalize.js';
+import { normalizeBusinessName, normalizeLocation, normalizePhoneNumber } from '../../utils/normalize.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -87,6 +87,7 @@ export function buildCompliantLeadAttrs(params: {
     category: params.item.category,
     address: params.item.address,
     city: params.item.city,
+    searchedIn: params.item.searchedIn ? normalizeLocation(params.item.searchedIn) : null,
     phone: params.item.phone,
     normalizedPhone,
     officialWebsite: params.item.officialWebsite,

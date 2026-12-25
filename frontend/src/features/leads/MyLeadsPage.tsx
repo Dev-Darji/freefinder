@@ -402,7 +402,7 @@ export function MyLeadsPage() {
   if (filters.city !== 'ALL') {
     filterChips.push({
       id: 'city',
-      label: 'City',
+      label: 'Location',
       value: filters.city,
       onRemove: () => updateParams({ city: null }),
     });
@@ -466,8 +466,25 @@ export function MyLeadsPage() {
       ),
     },
     {
+      id: 'delete',
+      header: '',
+      hideable: false,
+      interactive: true,
+      cell: (l) => (
+        <button
+          type="button"
+          onClick={() => setConfirmRemoveIds([l.id])}
+          title="Delete lead"
+          aria-label={`Delete ${l.name}`}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-muted transition-colors duration-fast hover:bg-danger/10 hover:text-danger sm:h-8 sm:w-8"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ),
+    },
+    {
       id: 'location',
-      header: 'Location',
+      header: 'City',
       accessor: (l) => l.city,
       sortable: true,
       cell: (l) => <span className="text-sm text-text">{l.city}</span>,
@@ -593,13 +610,6 @@ export function MyLeadsPage() {
               disabled: l.leadStatus === 'Opted Out',
               onSelect: () => setConfirmOptOutLead(l),
             },
-            {
-              id: 'remove',
-              label: 'Remove lead',
-              icon: <Trash2 className="h-3.5 w-3.5" />,
-              danger: true,
-              onSelect: () => setConfirmRemoveIds([l.id]),
-            },
           ]}
         />
       ),
@@ -642,10 +652,10 @@ export function MyLeadsPage() {
         ],
       )}
       {selectControl(
-        'City',
+        'Location',
         filters.city,
         (v) => updateParams({ city: v }),
-        [{ value: 'ALL', label: 'All cities' }, ...cityOptions.map((c) => ({ value: c, label: c }))],
+        [{ value: 'ALL', label: 'All locations' }, ...cityOptions.map((c) => ({ value: c, label: c }))],
       )}
       {selectControl(
         'Website status',
@@ -1011,6 +1021,7 @@ export function MyLeadsPage() {
         onUpdateStatus={updateLeadStatus}
         onRecordConsent={recordConsent}
         onUpdateNotes={updateNotes}
+        onDelete={(lead) => setConfirmRemoveIds([lead.id])}
         onGenerateMessage={(lead) => void navigate(`/studio?leadId=${lead.id}`)}
       />
 
@@ -1020,7 +1031,7 @@ export function MyLeadsPage() {
         onConfirm={() => confirmRemoveIds && handleRemoveConfirmed(confirmRemoveIds)}
         loading={mutations.bulkDelete.isPending}
         title={`Delete ${confirmRemoveIds?.length ?? 0} lead${confirmRemoveIds?.length === 1 ? '' : 's'}?`}
-        description="This permanently removes the selected leads and their history. This cannot be undone."
+        description="This permanently removes them with their history and messages. Searches and Auto will not bring them back. This cannot be undone."
         confirmLabel="Delete"
       />
 

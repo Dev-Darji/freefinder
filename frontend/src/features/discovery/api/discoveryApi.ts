@@ -4,6 +4,7 @@ import {
   DiscoveryQuotaSchema,
   DiscoverySearchResponseSchema,
   RecentSearchSchema,
+  RejectCountSchema,
   SaveDiscoveredLeadsResponseSchema,
   VerifyWebsiteResponseSchema,
 } from '@lead-finder/shared';
@@ -12,6 +13,8 @@ import type {
   DiscoverySearchRequest,
   DiscoverySearchResponse,
   RecentSearch,
+  RejectBusinessesRequest,
+  RejectCount,
   SaveDiscoveredLeadsRequest,
   SaveDiscoveredLeadsResponse,
   VerifyWebsiteRequest,
@@ -47,6 +50,22 @@ export function saveDiscoveredLeadsApi(
   return apiRequest('/api/discovery/save-leads', SaveDiscoveredLeadsResponseSchema, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function rejectBusinessesApi(items: RejectBusinessesRequest['items']): Promise<RejectCount> {
+  return apiRequest('/api/discovery/reject', RejectCountSchema, {
+    method: 'POST',
+    body: JSON.stringify({
+      items: items.map(({ placeId, name, phone }) => ({ placeId, name, phone })),
+    }),
+  });
+}
+
+export function undoRejectApi(placeIds: string[]): Promise<RejectCount> {
+  return apiRequest('/api/discovery/reject/undo', RejectCountSchema, {
+    method: 'POST',
+    body: JSON.stringify({ placeIds }),
   });
 }
 

@@ -8,12 +8,16 @@ import type {
   AutopilotRequest,
   AutopilotResponse,
   BusinessDiscoveryItem,
+  DiscoverySearchResponse,
+  LeadFacets,
   LeadsPaginatedResponse,
   StudioDatasetResponse,
   UpdateCommonMessageResponse,
 } from '@lead-finder/shared';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { AutopilotProgressModel } from '../src/models/Autopilot.model.js';
+import { LeadModel } from '../src/models/Lead.model.js';
 import type { BusinessDiscoveryProvider } from '../src/services/business/businessProvider.interface.js';
 import { DiscoveryService } from '../src/services/business/discovery.service.js';
 import type { AiMessageProvider } from '../src/services/ai/aiProvider.interface.js';
@@ -184,16 +188,93 @@ describe('Autopilot', () => {
     const third = await run({ city: 'surat ', otherCities: false });
     expect(third).toMatchObject({ found: 0, leadsSaved: 0, messagesReady: 0, exhausted: true });
 
+    // The location filter offers what was searched ("surat " and "Surat" are one), nothing else.
+    const facets = await request(app).get('/api/leads/facets').set(auth);
+    expect((facets.body as { data: LeadFacets }).data.cities).toEqual(['Surat']);
+    // Leads from before the searched location was kept use their address city.
+    const old = byName('Shop c').leadId;
+    await LeadModel.updateOne(
+      { _id: old },
+      { $set: { city: 'Navsari' }, $unset: { searchedIn: 1 } },
+    );
+    await LeadModel.updateOne({ _id: byName('Shop b').leadId }, { $set: { city: 'Olpad' } });
+
     // Leads can be filtered by the day they were found.
     const total = async (query: string) => {
       const res = await request(app).get(`/api/leads?${query}`).set(auth);
       expect(res.status).toBe(200);
       return (res.body as { data: LeadsPaginatedResponse }).data.total;
     };
+    expect(await total('city=Surat&search=shop')).toBe(3);
+    expect(await total('city=Navsari')).toBe(1);
+    expect(await total('city=Olpad')).toBe(0);
+    data = await dataset();
+    expect(byName('Shop b').location).toBe('Surat');
+    expect(byName('Shop c').location).toBe('Navsari');
     const midnight = new Date(new Date().toISOString().slice(0, 10)).toISOString();
     expect(await total(`createdFrom=${midnight}`)).toBe(4);
     expect(await total(`createdTo=${midnight}`)).toBe(0);
     expect((await dataset()).drafts).toHaveLength(4);
+  }, 60_000);
+
+  it('never brings back a business that was deleted or rejected', async () => {
+    const discoveryService = new DiscoveryService(provider);
+    const app = createApp({ discoveryService, studioService: new StudioService(noAi) });
+    const login = await request(app).post('/api/auth/login').send({
+      email: env.WORKSPACE_ADMIN_EMAIL,
+      password: env.WORKSPACE_ADMIN_PASSWORD,
+    });
+    const token = (login.body as { data: AuthSessionResponse }).data.tokens.accessToken;
+    const post = async <T>(path: string, body: object): Promise<T> => {
+      const res = await request(app)
+        .post(path)
+        .set({ Authorization: `Bearer ${token}` })
+        .send(body);
+      expect(res.status, path).toBeLessThan(300);
+      return (res.body as { data: T }).data;
+    };
+    const get = async <T>(path: string): Promise<T> => {
+      const res = await request(app)
+        .get(path)
+        .set({ Authorization: `Bearer ${token}` });
+      return (res.body as { data: T }).data;
+    };
+    await mongoose.connection.dropDatabase();
+    const search = async () =>
+      await post<DiscoverySearchResponse>('/api/discovery/search', {
+        city: 'Surat',
+        category: 'Cafes',
+        radiusKm: 10,
+        websiteStatus: 'ALL',
+        maxResults: 50,
+        page: 1,
+        pageSize: 2,
+      });
+
+    const before = await search();
+    await post('/api/discovery/reject', { items: [item('a', '98250 00001')] });
+    // "a" was on the first page; the second page must still start at the third business.
+    const page2 = await get<DiscoverySearchResponse>(
+      `/api/discovery/searches/${before.searchId}?page=2&pageSize=2`,
+    );
+    expect(page2.items.map((i) => i.placeId)).toEqual(['b', 'c']);
+    expect((await search()).totalFound).toBe(before.totalFound - 1);
+
+    // "a2" has the rejected number under another name, so it is skipped too.
+    const run = { city: 'Surat', otherCities: false, category: 'Cafes' };
+    expect(await post('/api/autopilot/run', run)).toMatchObject({ leadsSaved: 3 });
+
+    const { items: leads } = await get<LeadsPaginatedResponse>('/api/leads');
+    const removed = leads.filter((l) => l.placeId !== 'c').map((l) => l.id);
+    expect(await post('/api/leads/bulk/delete', { leadIds: removed })).toEqual({ deletedCount: 2 });
+    const { drafts } = await get<StudioDatasetResponse>('/api/studio/dataset');
+    expect(drafts.map((d) => d.businessName)).toEqual(['Shop c']);
+    await AutopilotProgressModel.deleteMany({});
+    expect(await post('/api/autopilot/run', run)).toMatchObject({ leadsSaved: 0 });
+
+    await post('/api/discovery/reject/undo', { placeIds: ['a'] });
+    await AutopilotProgressModel.deleteMany({});
+    expect(await post('/api/autopilot/run', run)).toMatchObject({ leadsSaved: 1 });
   }, 60_000);
 
   it('runs the daily plan once a day in India time and retries a failed run', async () => {

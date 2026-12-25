@@ -35,3 +35,15 @@ export function extractCityFromAddress(address: string, fallbackCity: string): s
   }
   return fallbackCity;
 }
+
+/** One spelling per searched location, so "surat " and "Surat" are the same filter. */
+export function normalizeLocation(location: string): string {
+  return location
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .replace(
+      /(^|[\s,-])(\p{L})/gu,
+      (_m, before: string, letter: string) => before + letter.toUpperCase(),
+    );
+}

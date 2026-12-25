@@ -207,6 +207,8 @@ export function useInvalidateLeads() {
     void qc.invalidateQueries({ queryKey: ['lead-lists'] });
     void qc.invalidateQueries({ queryKey: ['lead-facets'] });
     void qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    // Studio shows a message per lead.
+    void qc.invalidateQueries({ queryKey: ['studio-dataset'] });
   };
 }
 

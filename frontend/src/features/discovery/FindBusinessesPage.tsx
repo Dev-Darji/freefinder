@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Star,
   Table as TableIcon,
+  Trash2,
   X,
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES } from '@lead-finder/shared';
@@ -50,6 +51,8 @@ import { useSavedListsQuery } from '@/features/leads/api/leadsApi';
 import { platform } from '@/platform';
 import {
   fetchSearchPageApi,
+  rejectBusinessesApi,
+  undoRejectApi,
   useDiscoveryQuota,
   useDiscoverySearchMutation,
   useSaveDiscoveredLeadsMutation,
@@ -132,6 +135,7 @@ export function FindBusinessesPage() {
   const [deduplicatedCount, setDeduplicatedCount] = useState(session?.deduplicatedCount ?? 0);
   const [hasSearched, setHasSearched] = useState(Boolean(session?.searchId));
   const [loadingMore, setLoadingMore] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [apiError, setApiError] = useState<{
     code: string;
     message: string;
@@ -388,6 +392,51 @@ export function FindBusinessesPage() {
     }
   };
 
+  const handleReject = async (targets: readonly BusinessDiscoveryItem[]) => {
+    if (targets.length === 0 || rejecting) return;
+    const placeIds = targets.map((t) => t.placeId);
+    const fail = (err: unknown, title: string) => {
+      if (err instanceof NormalizedApiError && err.code === 'UNAUTHORIZED') setAuthModalOpen(true);
+      pushToast({
+        variant: 'error',
+        title,
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    };
+    setRejecting(true);
+    try {
+      await rejectBusinessesApi([...targets]);
+      setItems((prev) => prev.filter((row) => !placeIds.includes(row.placeId)));
+      setTotalFound((prev) => Math.max(0, prev - targets.length));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        targets.forEach((t) => next.delete(t.id));
+        return next;
+      });
+      pushToast({
+        variant: 'info',
+        title:
+          targets.length === 1
+            ? `Removed ${targets[0]?.name ?? 'business'}`
+            : `Removed ${targets.length} businesses`,
+        description: 'It will not come up in searches or Auto again.',
+        actionLabel: 'Undo',
+        onAction: () => {
+          void undoRejectApi(placeIds)
+            .then(() => {
+              setItems((prev) => [...targets, ...prev]);
+              setTotalFound((prev) => prev + targets.length);
+            })
+            .catch((err: unknown) => fail(err, 'Could not undo'));
+        },
+      });
+    } catch (err) {
+      fail(err, 'Could not remove');
+    } finally {
+      setRejecting(false);
+    }
+  };
+
   const loading = viewState === 'loading' || searchMutation.isPending;
   const error = viewState === 'error' || apiError !== null;
   const empty = viewState === 'empty';
@@ -476,6 +525,25 @@ export function FindBusinessesPage() {
           </button>
         </div>
       ),
+    },
+    {
+      id: 'remove',
+      header: '',
+      hideable: false,
+      align: 'right',
+      interactive: true,
+      cell: (r) =>
+        r.alreadyInLeads ? null : (
+          <button
+            type="button"
+            onClick={() => void handleReject([r])}
+            title="Remove this business"
+            aria-label={`Remove ${r.name}`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors duration-fast hover:bg-danger/10 hover:text-danger"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ),
     },
   ];
 
@@ -819,7 +887,7 @@ export function FindBusinessesPage() {
                 <CardSkeleton key={idx} />
               ))}
             </div>
-          ) : empty || (hasSearched && enrichedResults.length === 0) ? (
+          ) : empty || (hasSearched && enrichedResults.length === 0 && !hasMore) ? (
             <EmptyState
               title="No businesses matched"
               description="No businesses matched. Try a larger radius or a different category."
@@ -911,6 +979,7 @@ export function FindBusinessesPage() {
                       selected={selectedIds.has(item.id)}
                       onToggle={(checked) => toggleSelect(item, checked)}
                       onShowEvidence={() => setEvidenceItem(item)}
+                      onReject={() => void handleReject([item])}
                       onOpenMap={() => platform.links.openExternalUrl(item.mapLink)}
                       // Stagger only within the newest page so "Load more" animates too.
                       style={{ animationDelay: `${Math.min(idx % PAGE_SIZE, 8) * 40}ms` }}
@@ -957,6 +1026,17 @@ export function FindBusinessesPage() {
             </Button>
             <Button variant="secondary" size="sm" onClick={() => setAddToListModalOpen(true)}>
               Add to list
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={rejecting}
+              leftIcon={<Trash2 className="h-4 w-4" />}
+              onClick={() =>
+                void handleReject(enrichedResults.filter((item) => selectedIds.has(item.id)))
+              }
+            >
+              Remove
             </Button>
             <Button
               variant="ghost"

@@ -51,7 +51,7 @@ import {
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { withDemoLink } from '@/features/demo/demoSites';
 import { useDemoLink } from '@/features/demo/useDemoLink';
-import { useLeadsQuery } from '@/features/leads/api/leadsApi';
+import { useLeadMutations, useLeadsQuery } from '@/features/leads/api/leadsApi';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { NormalizedApiError } from '@/lib/apiClient';
 import { cn } from '@/lib/cn';
@@ -72,6 +72,8 @@ export function MessageStudioPage() {
   const { data, isLoading, isError, error: queryError, refetch } = useStudioDataset();
   const leadsQuery = useLeadsQuery({ page: 1, pageSize: 100 });
   const mutations = useStudioMutations();
+  const leadMutations = useLeadMutations();
+  const [removeTargets, setRemoveTargets] = useState<MessageDraft[] | null>(null);
   const demoLink = useDemoLink();
 
   // The board is the everyday view; links to specific leads go straight to the editor.
@@ -213,6 +215,21 @@ export function MessageStudioPage() {
     activeDraft &&
     leadsQuery.data?.items.some((l) => l.id === activeDraft.leadId && l.leadStatus === 'Opted Out'),
   );
+
+  const removeBusinesses = (targets: readonly MessageDraft[]) => {
+    void leadMutations.bulkDelete
+      .mutateAsync({ leadIds: targets.map((d) => d.leadId) })
+      .then((res) => {
+        setRemoveTargets(null);
+        setSelectedQueueIds(new Set());
+        setMobileView('list');
+        pushToast({
+          variant: 'info',
+          title: `Deleted ${res.deletedCount} business${res.deletedCount === 1 ? '' : 'es'}`,
+        });
+      })
+      .catch((err: unknown) => handleApiError(err, 'Could not delete'));
+  };
 
   const handleSendOnWhatsApp = (draft: MessageDraft) => {
     const text = resolvedPreviewText.trim();
@@ -532,6 +549,7 @@ export function MessageStudioPage() {
             setMainTab('queue');
             openDraft(draftId);
           }}
+          onDelete={setRemoveTargets}
           onError={handleApiError}
         />
       ) : loading ? (
@@ -694,6 +712,14 @@ export function MessageStudioPage() {
                 >
                   Write messages for {selectedQueueIds.size} selected
                 </Button>
+                <Button
+                  variant="secondary"
+                  className="mt-2 w-full text-danger"
+                  leftIcon={<Trash2 className="h-4 w-4" />}
+                  onClick={() => setRemoveTargets(drafts.filter((d) => selectedQueueIds.has(d.id)))}
+                >
+                  Delete {selectedQueueIds.size} selected
+                </Button>
               </div>
             )}
           </Card>
@@ -738,6 +764,15 @@ export function MessageStudioPage() {
                       </span>
                     )}
                   </Badge>
+                  <button
+                    type="button"
+                    onClick={() => setRemoveTargets([activeDraft])}
+                    title="Delete this business"
+                    aria-label={`Delete ${activeDraft.businessName}`}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors duration-fast hover:bg-danger/10 hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
 
                 <div className="space-y-4 p-4 sm:p-5">
@@ -1110,6 +1145,20 @@ export function MessageStudioPage() {
           />
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(removeTargets)}
+        onClose={() => setRemoveTargets(null)}
+        onConfirm={() => removeTargets && removeBusinesses(removeTargets)}
+        loading={leadMutations.bulkDelete.isPending}
+        title={
+          removeTargets?.length === 1
+            ? `Delete ${removeTargets[0]?.businessName ?? 'this business'}?`
+            : `Delete ${removeTargets?.length ?? 0} businesses?`
+        }
+        description="This also removes them from My Leads. Searches and Auto will not bring them back. This cannot be undone."
+        confirmLabel="Delete"
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTemplateTarget)}

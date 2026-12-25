@@ -5,8 +5,11 @@ import type {
   DiscoverySearchRequest,
   DiscoverySearchResponse,
   RecentSearch,
+  RejectBusinessesRequest,
+  RejectCount,
   SaveDiscoveredLeadsRequest,
   SaveDiscoveredLeadsResponse,
+  UndoRejectRequest,
   VerifyWebsiteRequest,
   VerifyWebsiteResponse,
 } from '@lead-finder/shared';
@@ -16,9 +19,10 @@ import { AppError } from '../../middleware/errorHandler.js';
 import { ApiUsageModel } from '../../models/ApiUsage.model.js';
 import { AutopilotProgressModel } from '../../models/Autopilot.model.js';
 import { LeadModel } from '../../models/Lead.model.js';
+import { RejectedBusinessModel } from '../../models/RejectedBusiness.model.js';
 import { SearchModel } from '../../models/Search.model.js';
 import { WebsiteVerificationService } from '../website-verification/websiteVerifier.service.js';
-import { normalizePhoneNumber } from '../../utils/normalize.js';
+import { normalizeBusinessName, normalizePhoneNumber } from '../../utils/normalize.js';
 import type { BusinessDiscoveryProvider, ExploreOutput } from './businessProvider.interface.js';
 import {
   buildFallbackIdentityKey,
@@ -27,6 +31,7 @@ import {
 } from './deduplication.js';
 import { GooglePlacesProvider } from './googlePlacesProvider.js';
 import { OpenStreetMapProvider } from './openStreetMapProvider.js';
+import { rememberRejected } from './rejectedBusinesses.js';
 import { resolveWorkspaceCredentials } from '../settings/settings.service.js';
 import {
   assertDailyQuotaAvailable,
@@ -52,6 +57,8 @@ export interface DiscoveryStorageAdapter {
     errorCode?: string;
   }): Promise<void>;
   findExistingLeadIdentities(userId: string, workspaceId: string): Promise<ExistingLeadIdentity[]>;
+  /** Businesses the user removed; they are left out of every search. */
+  findRejectedIdentities?(userId: string, workspaceId: string): Promise<ExistingLeadIdentity[]>;
   saveSearchSnapshot(params: {
     userId: string;
     workspaceId: string;
@@ -139,6 +146,16 @@ class MongooseDiscoveryStorageAdapter implements DiscoveryStorageAdapter {
       normalizedPhone: r.normalizedPhone,
       normalizedName: r.normalizedName,
     }));
+  }
+
+  public async findRejectedIdentities(
+    userId: string,
+    workspaceId: string,
+  ): Promise<ExistingLeadIdentity[]> {
+    return RejectedBusinessModel.find(
+      { userId, workspaceId },
+      { _id: 0, placeId: 1, normalizedPhone: 1, normalizedName: 1 },
+    ).lean();
   }
 
   public async saveSearchSnapshot(params: {
@@ -309,6 +326,20 @@ export class DiscoveryService {
     return createDiscoveryProvider(creds.placesApiKey, this.websiteVerifier);
   }
 
+  private async dropRejected(
+    auth: AuthUser,
+    items: readonly BusinessDiscoveryItem[],
+  ): Promise<BusinessDiscoveryItem[]> {
+    const rejected =
+      (await this.storage.findRejectedIdentities?.(auth.userId, auth.workspaceId)) ?? [];
+    const places = new Set(rejected.map((r) => r.placeId));
+    const keys = new Set(rejected.map((r) => `${r.normalizedPhone}::${r.normalizedName}`));
+    return items.filter((item) => {
+      const key = buildFallbackIdentityKey(item.phone, item.name);
+      return !places.has(item.placeId) && !(key && keys.has(key));
+    });
+  }
+
   private static usageOperation(provider: BusinessDiscoveryProvider): string {
     return provider.providerName === 'places' ? 'places:searchText' : 'osm:nominatimSearch';
   }
@@ -367,7 +398,10 @@ export class DiscoveryService {
     );
 
     const { items: dedupedItems, deduplicatedCount } = deduplicateDiscoveryResults(
-      providerOutput.items,
+      (await this.dropRejected(auth, providerOutput.items)).map((item) => ({
+        ...item,
+        searchedIn: request.city,
+      })),
       existingIdentities,
     );
 
@@ -437,6 +471,10 @@ export class DiscoveryService {
     const known = await this.storage.findExistingLeadIdentities(auth.userId, auth.workspaceId);
     const knownPlaces = new Set(known.map((l) => l.placeId));
     const knownPhones = new Set(known.map((l) => l.normalizedPhone));
+    const rejected =
+      (await this.storage.findRejectedIdentities?.(auth.userId, auth.workspaceId)) ?? [];
+    const rejectedPlaces = new Set(rejected.map((r) => r.placeId));
+    const rejectedPhones = new Set(rejected.map((r) => r.normalizedPhone));
     const seenPlaces = new Set<string>();
     const outcome: ExploreOutcome = {
       items: [],
@@ -500,6 +538,9 @@ export class DiscoveryService {
         for (const item of [...output.items].sort((a, b) => landline(a) - landline(b))) {
           if (seenPlaces.has(item.placeId)) continue;
           const phone = normalizePhoneNumber(item.phone);
+          if (rejectedPlaces.has(item.placeId) || (phone !== null && rejectedPhones.has(phone))) {
+            continue;
+          }
           const isKnown =
             knownPlaces.has(item.placeId) || (phone !== null && knownPhones.has(phone));
           if (!isKnown && phone !== null && outcome.items.length >= target) {
@@ -512,7 +553,7 @@ export class DiscoveryService {
           else if (phone === null) outcome.noPhone += 1;
           else {
             knownPhones.add(phone);
-            outcome.items.push(item);
+            outcome.items.push({ ...item, searchedIn: location });
           }
         }
         // More than asked for: search this phrase again next time to pick up the rest.
@@ -588,6 +629,30 @@ export class DiscoveryService {
     };
   }
 
+  public async rejectBusinesses(
+    auth: AuthUser,
+    payload: RejectBusinessesRequest,
+  ): Promise<RejectCount> {
+    await rememberRejected(
+      auth,
+      payload.items.map((item) => ({
+        placeId: item.placeId,
+        normalizedPhone: normalizePhoneNumber(item.phone),
+        normalizedName: normalizeBusinessName(item.name),
+      })),
+    );
+    return { count: payload.items.length };
+  }
+
+  public async undoReject(auth: AuthUser, payload: UndoRejectRequest): Promise<RejectCount> {
+    const res = await RejectedBusinessModel.deleteMany({
+      userId: auth.userId,
+      workspaceId: auth.workspaceId,
+      placeId: { $in: payload.placeIds },
+    });
+    return { count: res.deletedCount };
+  }
+
   public async getRecentSearches(auth: AuthUser): Promise<RecentSearch[]> {
     return this.storage.getRecentSearches(auth.userId, auth.workspaceId, 8);
   }
@@ -617,8 +682,12 @@ export class DiscoveryService {
     );
 
     const startIdx = (page - 1) * pageSize;
-    const pagedItems = refreshedItems.slice(startIdx, startIdx + pageSize);
-    const hasMore = startIdx + pagedItems.length < refreshedItems.length;
+    const hasMore = startIdx + pageSize < refreshedItems.length;
+    // Dropped after paging: removing a business must not shift the next page and skip others.
+    const pagedItems = await this.dropRejected(
+      auth,
+      refreshedItems.slice(startIdx, startIdx + pageSize),
+    );
 
     const { dateKey, monthKey } = getDateKeys();
     const { usedToday } = await this.storage.getUsageCounts(

@@ -19,6 +19,8 @@ import { AuditLogModel } from '../../models/AuditLog.model.js';
 import { ConsentModel } from '../../models/Consent.model.js';
 import { LeadModel, type LeadDocumentAttrs } from '../../models/Lead.model.js';
 import { LeadListModel } from '../../models/LeadList.model.js';
+import { MessageModel } from '../../models/Message.model.js';
+import { rememberRejected } from '../business/rejectedBusinesses.js';
 import {
   assertValidLeadStatusTransition,
   isValidLeadStatusTransition,
@@ -68,7 +70,8 @@ export class LeadService {
       filter.category = query.category;
     }
     if (query.city && query.city !== 'ALL') {
-      filter.city = query.city;
+      // Leads saved before the searched location was kept fall back to their address city.
+      filter.$and = [{ $or: [{ searchedIn: query.city }, { searchedIn: null, city: query.city }] }];
     }
     if (query.websiteStatus && query.websiteStatus !== 'ALL') {
       filter.websiteStatus = query.websiteStatus;
@@ -129,18 +132,21 @@ export class LeadService {
     };
   }
 
-  /** Distinct cities/categories across the workspace, so filters are not limited to one page. */
+  /** Searched locations and categories that have leads, across the workspace, so filters are not limited to one page. */
   public async getFacets(auth: AuthUser): Promise<LeadFacets> {
     const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
     const [cities, categories] = await Promise.all([
-      LeadModel.distinct('city', scope),
+      LeadModel.aggregate<{ _id: string }>([
+        { $match: scope },
+        { $group: { _id: { $ifNull: ['$searchedIn', '$city'] } } },
+      ]),
       LeadModel.distinct('category', scope),
     ]);
     const clean = (values: unknown[]) =>
       values
         .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
         .sort((a, b) => a.localeCompare(b));
-    return { cities: clean(cities), categories: clean(categories) };
+    return { cities: clean(cities.map((c) => c._id)), categories: clean(categories) };
   }
 
   public async getLeadById(auth: AuthUser, leadId: string): Promise<Lead> {
@@ -293,23 +299,10 @@ export class LeadService {
   }
 
   public async deleteLead(auth: AuthUser, leadId: string): Promise<{ deleted: boolean }> {
-    const deleted = await LeadModel.findOneAndDelete({
-      _id: leadId,
-      userId: auth.userId,
-      workspaceId: auth.workspaceId,
-    }).lean();
-    if (!deleted) {
+    const { deletedCount } = await this.bulkDelete(auth, [leadId]);
+    if (deletedCount === 0) {
       throw new AppError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
     }
-    await AuditLogModel.create({
-      userId: auth.userId,
-      workspaceId: auth.workspaceId,
-      action: 'lead.deleted',
-      targetType: 'lead',
-      targetId: leadId,
-      summary: `Deleted lead ${deleted.name}`,
-      metadata: { placeId: deleted.placeId },
-    });
     return { deleted: true };
   }
 
@@ -414,11 +407,16 @@ export class LeadService {
     auth: AuthUser,
     leadIds: readonly string[],
   ): Promise<{ deletedCount: number }> {
-    const res = await LeadModel.deleteMany({
-      _id: { $in: leadIds },
-      userId: auth.userId,
-      workspaceId: auth.workspaceId,
-    });
+    const scope = { userId: auth.userId, workspaceId: auth.workspaceId };
+    const leads = await LeadModel.find(
+      { ...scope, _id: { $in: leadIds } },
+      { placeId: 1, normalizedPhone: 1, normalizedName: 1 },
+    ).lean();
+    const ids = leads.map((l) => String(l._id));
+    // Remembered first, so a failure halfway cannot let autopilot find them again.
+    await rememberRejected(auth, leads);
+    const res = await LeadModel.deleteMany({ ...scope, _id: { $in: ids } });
+    await MessageModel.deleteMany({ ...scope, leadId: { $in: ids } });
     if (res.deletedCount > 0) {
       await AuditLogModel.create({
         userId: auth.userId,

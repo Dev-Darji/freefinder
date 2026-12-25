@@ -51,6 +51,7 @@ const CachedDiscoveryItemSubSchema = new Schema<BusinessDiscoveryItem>(
     reviewCount: { type: Number, default: null },
     websiteStatus: { type: String, enum: WebsiteStatusEnum.options, required: true },
     evidence: { type: CachedEvidenceSubSchema, required: true },
+    searchedIn: { type: String },
     alreadyInLeads: { type: Boolean, required: true, default: false },
   },
   { _id: false },

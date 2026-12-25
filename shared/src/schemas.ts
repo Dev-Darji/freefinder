@@ -88,6 +88,8 @@ export const BusinessDiscoveryItemSchema = z.object({
   category: z.string(),
   address: z.string(),
   city: z.string(),
+  /** The location that was searched; `city` comes from the address and can differ. */
+  searchedIn: z.string().max(120).optional(),
   phone: z.string().nullable(),
   officialWebsite: z.string().nullable(),
   mapLink: z.string(),
@@ -141,6 +143,22 @@ export const SaveDiscoveredLeadsResponseSchema = z.object({
   savedPlaceIds: z.array(z.string()),
 });
 export type SaveDiscoveredLeadsResponse = z.infer<typeof SaveDiscoveredLeadsResponseSchema>;
+
+export const RejectBusinessesRequestSchema = z.object({
+  items: z
+    .array(BusinessDiscoveryItemSchema.pick({ placeId: true, name: true, phone: true }))
+    .min(1)
+    .max(100),
+});
+export type RejectBusinessesRequest = z.infer<typeof RejectBusinessesRequestSchema>;
+
+export const UndoRejectRequestSchema = z.object({
+  placeIds: z.array(z.string().min(1)).min(1).max(100),
+});
+export type UndoRejectRequest = z.infer<typeof UndoRejectRequestSchema>;
+
+export const RejectCountSchema = z.object({ count: z.number().int().nonnegative() });
+export type RejectCount = z.infer<typeof RejectCountSchema>;
 
 export const DiscoveryQuotaSchema = z.object({
   provider: z.enum(['places', 'openstreetmap']),
@@ -257,6 +275,8 @@ export const MessageDraftSchema = z.object({
   leadStatus: LeadStatusEnum.optional(),
   lastContactedAt: z.string().nullable().optional(),
   leadCreatedAt: z.string().optional(),
+  /** The searched location the lead was found with. */
+  location: z.string().optional(),
   /** True while the draft still follows the common message. */
   usesCommonMessage: z.boolean().optional(),
 });

@@ -173,6 +173,7 @@ export class StudioService {
           leadStatus: 1,
           lastContactedAt: 1,
           createdAt: 1,
+          searchedIn: 1,
         })
         .lean(),
       this.getAiProviderForAuth(auth),
@@ -182,15 +183,17 @@ export class StudioService {
     const common = templates.find((t) => t.category === COMMON_MESSAGE_CATEGORY);
     const commonId = common ? String(common._id) : null;
 
-    const drafts: MessageDraft[] = messages.map((m) => {
+    const drafts: MessageDraft[] = messages.flatMap((m) => {
       const lead = leadMap.get(m.leadId);
+      // The lead was deleted: its message has nobody to go to.
+      if (!lead) return [];
       return {
         id: String(m._id),
         leadId: m.leadId,
-        businessName: lead?.name ?? 'Business',
-        phone: lead?.phone ?? null,
-        category: lead?.category ?? 'Other local businesses',
-        city: lead?.city ?? '',
+        businessName: lead.name,
+        phone: lead.phone ?? null,
+        category: lead.category,
+        city: lead.city,
         suggestedFeatures: m.suggestedFeatures,
         language: m.language,
         tone: m.tone,
@@ -201,9 +204,10 @@ export class StudioService {
         generatedAt: m.createdAt.toISOString(),
         approvedAt: m.approvedAt ? m.approvedAt.toISOString() : null,
         errorReason: null,
-        leadStatus: lead?.leadStatus,
-        lastContactedAt: lead?.lastContactedAt ?? null,
-        leadCreatedAt: lead?.createdAt.toISOString(),
+        leadStatus: lead.leadStatus,
+        lastContactedAt: lead.lastContactedAt ?? null,
+        leadCreatedAt: lead.createdAt.toISOString(),
+        location: lead.searchedIn ?? lead.city,
         usesCommonMessage: commonId !== null && m.templateId === commonId,
       };
     });

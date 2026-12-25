@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Clock, ExternalLink, MapPin, Phone, PhoneOff, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  Clock,
+  ExternalLink,
+  MapPin,
+  Phone,
+  PhoneOff,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { ConsentBasisEnum, LEAD_STATUS_TRANSITIONS, LeadStatusEnum } from '@lead-finder/shared';
 import type { ConsentBasis, Lead, LeadStatus } from '@lead-finder/shared';
 import {
@@ -25,6 +34,7 @@ export interface LeadDetailDrawerProps {
   onRecordConsent: (leadId: string, basis: ConsentBasis, note: string) => void;
   onUpdateNotes: (leadId: string, notes: string) => void;
   onGenerateMessage: (lead: Lead) => void;
+  onDelete: (lead: Lead) => void;
 }
 
 export function LeadDetailDrawer({
@@ -34,6 +44,7 @@ export function LeadDetailDrawer({
   onRecordConsent,
   onUpdateNotes,
   onGenerateMessage,
+  onDelete,
 }: LeadDetailDrawerProps) {
   const { pushToast } = useToast();
   const verifyWebsiteMutation = useVerifyWebsiteMutation();
@@ -59,14 +70,25 @@ export function LeadDetailDrawer({
       subtitle={lead ? `${lead.category} • ${lead.city}` : undefined}
       footer={
         lead && (
-          <Button
-            variant="primary"
-            className="w-full"
-            leftIcon={<Sparkles className="h-4 w-4" />}
-            onClick={() => onGenerateMessage(lead)}
-          >
-            Write message for this lead
-          </Button>
+          <div className="flex w-full gap-2">
+            <Button
+              variant="primary"
+              className="min-w-0 flex-1"
+              leftIcon={<Sparkles className="h-4 w-4" />}
+              onClick={() => onGenerateMessage(lead)}
+            >
+              Write message for this lead
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3 text-danger"
+              title="Delete lead"
+              aria-label={`Delete ${lead.name}`}
+              onClick={() => onDelete(lead)}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
         )
       }
     >

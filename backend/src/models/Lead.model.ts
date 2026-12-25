@@ -28,6 +28,8 @@ export interface LeadDocumentAttrs {
   category: string;
   address: string;
   city: string;
+  /** The searched location that found it; null on leads saved before this was kept. */
+  searchedIn: string | null;
   phone: string | null;
   normalizedPhone: string | null;
   officialWebsite: string | null;
@@ -114,6 +116,7 @@ const leadSchema = new Schema<LeadDocumentAttrs>(
     category: { type: String, required: true, index: true },
     address: { type: String, required: true },
     city: { type: String, required: true, index: true },
+    searchedIn: { type: String, default: null },
     phone: { type: String, default: null },
     normalizedPhone: { type: String, default: null, index: true },
     officialWebsite: { type: String, default: null },

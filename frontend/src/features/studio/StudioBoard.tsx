@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileClock, PencilLine, RefreshCw, RotateCcw, Send } from 'lucide-react';
+import { FileClock, PencilLine, RefreshCw, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { MessageLanguageEnum, MessageToneEnum, isLikelyIndianLandline } from '@lead-finder/shared';
 import type { LeadStatus, MessageDraft, StudioDatasetResponse } from '@lead-finder/shared';
 import {
   Badge,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   Select,
   Switch,
@@ -67,11 +68,13 @@ export function StudioBoard({
   data,
   demoLink,
   onEdit,
+  onDelete,
   onError,
 }: {
   data: StudioDatasetResponse;
   demoLink: ReturnType<typeof useDemoLink>;
   onEdit: (draftId: string) => void;
+  onDelete: (drafts: MessageDraft[]) => void;
   onError: (err: unknown, title: string) => void;
 }) {
   const { pushToast } = useToast();
@@ -79,10 +82,23 @@ export function StudioBoard({
   const [bucket, setBucket] = useState<Bucket>('ready');
   // Hides a card the moment it is sent, before the refreshed list arrives.
   const [justSent, setJustSent] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [foundOn, setFoundOn] = useState('ALL');
+  const [pickedLocation, setLocation] = useState('ALL');
   const [commonEdit, setCommonEdit] = useState<string | null>(null);
 
   const common = data.commonMessage;
+  // Only locations that were searched and still have businesses here.
+  const locations = useMemo(
+    () =>
+      [...new Set(data.drafts.map((d) => d.location ?? d.city))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b)),
+    [data.drafts],
+  );
+  // A location disappears once its last business is deleted.
+  const location = locations.includes(pickedLocation) ? pickedLocation : 'ALL';
+  const filtered = foundOn !== 'ALL' || location !== 'ALL';
   const buckets = useMemo(() => {
     const groups: Record<Bucket, MessageDraft[]> = { ready: [], draft: [], sent: [] };
     const { createdFrom, createdTo } = dateFilterRange(foundOn);
@@ -90,14 +106,15 @@ export function StudioBoard({
       // ISO timestamps in UTC compare correctly as text.
       const found = draft.leadCreatedAt ?? '';
       if ((createdFrom && found < createdFrom) || (createdTo && found >= createdTo)) continue;
+      if (location !== 'ALL' && (draft.location ?? draft.city) !== location) continue;
       const target = justSent.has(draft.id) ? 'sent' : bucketOf(draft);
       if (target) groups[target].push(draft);
     }
     // Mobiles first: landlines are rarely on WhatsApp.
     groups.ready.sort((a, b) => Number(isLandline(a)) - Number(isLandline(b)));
     return groups;
-  }, [data.drafts, justSent, foundOn]);
-  // Counts every date: the common message is not limited by the filter.
+  }, [data.drafts, justSent, foundOn, location]);
+  // Counts everyone: the common message is not limited by the filters.
   const followers = data.drafts.filter(
     (d) => d.usesCommonMessage && d.approvalStatus !== 'approved' && !d.lastContactedAt,
   ).length;
@@ -170,6 +187,8 @@ export function StudioBoard({
   };
 
   const list = buckets[bucket];
+  // Only cards on screen count, so a filter never hides what will be deleted.
+  const selected = list.filter((d) => selectedIds.has(d.id));
   const next = buckets.ready[0];
   const commonBody = commonEdit ?? common?.body ?? '';
   const commonBusy = mutations.updateCommon.isPending;
@@ -237,6 +256,36 @@ export function StudioBoard({
         />
       </Card>
 
+      <Card className="space-y-3 p-4" role="group" aria-label="Filters">
+        <div className="flex min-h-[32px] items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-text">Filters</h2>
+          {filtered && (
+            <button
+              type="button"
+              onClick={() => {
+                setFoundOn('ALL');
+                setLocation('ALL');
+              }}
+              className="min-h-[32px] text-xs font-semibold text-primary hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <Select
+            label="Location"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            options={[
+              { value: 'ALL', label: 'All locations' },
+              ...locations.map((l) => ({ value: l, label: l })),
+            ]}
+          />
+          <DateFilter label="Date found" value={foundOn} onChange={setFoundOn} />
+        </div>
+      </Card>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
           activeId={bucket}
@@ -249,124 +298,164 @@ export function StudioBoard({
             { id: 'sent', label: 'Sent', count: buckets.sent.length },
           ]}
         />
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="w-40">
-            <DateFilter value={foundOn} onChange={setFoundOn} />
-          </div>
-          {bucket === 'ready' && next && (
-            <Button leftIcon={<Send className="h-4 w-4" />} onClick={() => send(next)}>
-              Send next ({buckets.ready.length} left)
-            </Button>
-          )}
-        </div>
+        {bucket === 'ready' && next && (
+          <Button leftIcon={<Send className="h-4 w-4" />} onClick={() => send(next)}>
+            Send next ({buckets.ready.length} left)
+          </Button>
+        )}
       </div>
 
       {list.length === 0 ? (
         <EmptyState
-          {...(foundOn === 'ALL'
+          {...(!filtered
             ? EMPTY_TEXT[bucket]
             : {
-                title: 'Nothing for this date',
-                description: 'Choose another date or All dates to see more.',
+                title: 'Nothing matches these filters',
+                description: 'Choose another location or date, or clear the filters.',
               })}
         />
       ) : (
-        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {list.map((draft) => {
-            const reachable = Boolean(toWhatsAppNumber(draft.phone));
-            return (
-              <li key={draft.id}>
-                <Card className="flex h-full flex-col gap-3 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-text">{draft.businessName}</h3>
-                      <p className="truncate text-xs text-text-muted">
-                        {draft.category} · {draft.phone ?? 'No phone'}
-                      </p>
-                      {draft.leadCreatedAt && (
+        <>
+          <div className="flex min-h-[40px] flex-wrap items-center justify-between gap-2">
+            <Checkbox
+              checked={selected.length === list.length}
+              indeterminate={selected.length > 0 && selected.length < list.length}
+              onChange={(checked) =>
+                setSelectedIds(checked ? new Set(list.map((d) => d.id)) : new Set())
+              }
+              label={`Select all (${list.length})`}
+            />
+            {selected.length > 0 && (
+              <Button
+                variant="danger"
+                size="sm"
+                leftIcon={<Trash2 className="h-4 w-4" />}
+                onClick={() => onDelete(selected)}
+              >
+                Delete {selected.length} selected
+              </Button>
+            )}
+          </div>
+          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {list.map((draft) => {
+              const reachable = Boolean(toWhatsAppNumber(draft.phone));
+              return (
+                <li key={draft.id}>
+                  <Card className="flex h-full flex-col gap-3 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <Checkbox
+                        checked={selectedIds.has(draft.id)}
+                        onChange={(checked) =>
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(draft.id);
+                            else next.delete(draft.id);
+                            return next;
+                          })
+                        }
+                        ariaLabel={`Select ${draft.businessName}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-bold text-text">
+                          {draft.businessName}
+                        </h3>
                         <p className="truncate text-xs text-text-muted">
-                          {draft.city} · Found {formatDate(draft.leadCreatedAt)}
+                          {draft.category} · {draft.phone ?? 'No phone'}
                         </p>
-                      )}
+                        {draft.leadCreatedAt && (
+                          <p className="truncate text-xs text-text-muted">
+                            {draft.location ?? draft.city} · Found {formatDate(draft.leadCreatedAt)}
+                          </p>
+                        )}
+                      </div>
+                      {!draft.usesCommonMessage && <Badge tone="violet">Own message</Badge>}
+                      <button
+                        type="button"
+                        onClick={() => onDelete([draft])}
+                        title="Delete this business"
+                        aria-label={`Delete ${draft.businessName}`}
+                        className="-mr-2 -mt-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors duration-fast hover:bg-danger/10 hover:text-danger"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
-                    {!draft.usesCommonMessage && <Badge tone="violet">Own message</Badge>}
-                  </div>
-                  {isLandline(draft) && bucket !== 'sent' && (
-                    <p className="text-xs font-medium text-status-amber-fg">
-                      Looks like a landline, may not be on WhatsApp
+                    {isLandline(draft) && bucket !== 'sent' && (
+                      <p className="text-xs font-medium text-status-amber-fg">
+                        Looks like a landline, may not be on WhatsApp
+                      </p>
+                    )}
+                    <p className="line-clamp-6 flex-1 whitespace-pre-wrap rounded-xl border border-border bg-canvas p-3 text-xs leading-relaxed text-text">
+                      {messageText(draft)}
                     </p>
-                  )}
-                  <p className="line-clamp-6 flex-1 whitespace-pre-wrap rounded-xl border border-border bg-canvas p-3 text-xs leading-relaxed text-text">
-                    {messageText(draft)}
-                  </p>
-                  {demoLink.enabled && (
-                    <Link
-                      to={`/demo/${demoSiteFor(draft.category)}?name=${encodeURIComponent(draft.businessName)}`}
-                      target="_blank"
-                      className="self-start text-xs font-semibold text-primary hover:underline"
-                    >
-                      View sample site
-                    </Link>
-                  )}
-                  {bucket === 'sent' ? (
-                    <Button
-                      variant="secondary"
-                      disabled={!reachable}
-                      leftIcon={<RotateCcw className="h-4 w-4" />}
-                      onClick={() => send(draft)}
-                    >
-                      Open chat again
-                    </Button>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-2">
+                    {demoLink.enabled && (
+                      <Link
+                        to={`/demo/${demoSiteFor(draft.category)}?name=${encodeURIComponent(draft.businessName)}`}
+                        target="_blank"
+                        className="self-start text-xs font-semibold text-primary hover:underline"
+                      >
+                        View sample site
+                      </Link>
+                    )}
+                    {bucket === 'sent' ? (
                       <Button
-                        className="col-span-3"
+                        variant="secondary"
                         disabled={!reachable}
-                        disabledReason="This business has no usable phone number"
-                        leftIcon={<Send className="h-4 w-4" />}
+                        leftIcon={<RotateCcw className="h-4 w-4" />}
                         onClick={() => send(draft)}
                       >
-                        Send on WhatsApp
+                        Open chat again
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="px-2"
-                        loading={regeneratingLeadId === draft.leadId}
-                        disabled={mutations.generateOne.isPending}
-                        leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                        onClick={() => regenerate(draft)}
-                      >
-                        Regenerate
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="px-2"
-                        leftIcon={<PencilLine className="h-3.5 w-3.5" />}
-                        onClick={() => onEdit(draft.id)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="px-2"
-                        disabled={bucket === 'draft' && !reachable}
-                        leftIcon={<FileClock className="h-3.5 w-3.5" />}
-                        onClick={() =>
-                          moveTo(draft, bucket === 'draft' ? 'awaiting_approval' : 'draft')
-                        }
-                      >
-                        {bucket === 'draft' ? 'Ready' : 'Draft'}
-                      </Button>
-                    </div>
-                  )}
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        <Button
+                          className="col-span-3"
+                          disabled={!reachable}
+                          disabledReason="This business has no usable phone number"
+                          leftIcon={<Send className="h-4 w-4" />}
+                          onClick={() => send(draft)}
+                        >
+                          Send on WhatsApp
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="px-2"
+                          loading={regeneratingLeadId === draft.leadId}
+                          disabled={mutations.generateOne.isPending}
+                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                          onClick={() => regenerate(draft)}
+                        >
+                          Regenerate
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="px-2"
+                          leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                          onClick={() => onEdit(draft.id)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="px-2"
+                          disabled={bucket === 'draft' && !reachable}
+                          leftIcon={<FileClock className="h-3.5 w-3.5" />}
+                          onClick={() =>
+                            moveTo(draft, bucket === 'draft' ? 'awaiting_approval' : 'draft')
+                          }
+                        >
+                          {bucket === 'draft' ? 'Ready' : 'Draft'}
+                        </Button>
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );

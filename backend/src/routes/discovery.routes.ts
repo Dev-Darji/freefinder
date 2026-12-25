@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import {
   DiscoverySearchRequestSchema,
+  RejectBusinessesRequestSchema,
   SaveDiscoveredLeadsRequestSchema,
+  UndoRejectRequestSchema,
   VerifyWebsiteRequestSchema,
 } from '@lead-finder/shared';
 import { createDiscoveryController } from '../controllers/discovery.controller.js';
@@ -28,6 +30,12 @@ export function createDiscoveryRouter(discoveryService: DiscoveryService): Route
   });
   router.post('/save-leads', validateBody(SaveDiscoveredLeadsRequestSchema), (req, res, next) => {
     void controller.saveLeads(req, res, next);
+  });
+  router.post('/reject', validateBody(RejectBusinessesRequestSchema), (req, res, next) => {
+    void controller.reject(req, res, next);
+  });
+  router.post('/reject/undo', validateBody(UndoRejectRequestSchema), (req, res, next) => {
+    void controller.undoReject(req, res, next);
   });
   router.get('/recent', (req, res, next) => {
     void controller.recentSearches(req, res, next);
